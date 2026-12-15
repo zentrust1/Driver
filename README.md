@@ -1,0 +1,55 @@
+# Advan X1 Mali KBase / PanVK Research
+
+> Experimental research repository. Nothing here is a flashable kernel, module, or Android driver yet.
+
+## Target
+
+- Device: Advan X1 (6781)
+- SoC: MediaTek MT6789H / Helio G100
+- GPU: Mali-G57 MC2 (Valhall v9, Job Manager)
+- Kernel target: GKI 5.10.276
+- Current device KBase baseline: vendor MTK/ARM r32p1
+
+## Project goal
+
+Investigate a safe backport/adaptation path for Mali KBase r43p0 on the 5.10.276 kernel, then evaluate Mesa PanVK's KBase backend and Android WSI on this device.
+
+## Architecture under investigation
+
+Android Vulkan application
+→ Android Vulkan loader / Android WSI
+→ Mesa PanVK
+→ Panfrost KBase kernel-mode backend (KBase UAPI/ioctl)
+→ adapted MTK Mali KBase
+→ MTK GPU platform integration
+→ Mali-G57 MC2
+
+## Important constraints
+
+- r43p0 is not a drop-in replacement for the device's r32p1 driver.
+- Kernel API compatibility, CONFIG_MODVERSIONS symbol CRCs, exported symbols, module dependencies, ioctl/UAPI layout, DMA-BUF behavior, and Android gralloc/WSI must be audited.
+- MTK platform integration (clocks, power, gpufreq/GED, voltage, QoS, memory and thermal hooks) must be preserved or deliberately ported.
+- Do not unload the active KBase module on a running Android system.
+- Do not flash experimental modules until build and ABI checks pass and a recovery path is available.
+
+## Milestones
+
+1. Inventory r32p1 device baseline and r43p0 source.
+2. Compare KBase UAPI, kernel interfaces, and MTK platform hooks.
+3. Write a 5.10.276 compatibility/porting plan.
+4. Build-only validation; no flashing.
+5. Static module, symbol CRC, dependency, and ABI checks.
+6. Controlled boot and GPU validation with recovery available.
+7. PanVK Android loader, dma-buf import, swapchain, and application tests.
+
+## Repository layout
+
+- `docs/`: architecture, ABI notes, porting decisions, test plans.
+- `kernel-backport/`: future KBase adaptation patches.
+- `mesa/`: PanVK integration notes and build configuration.
+- `profiles/advan-x1/`: device-specific baseline and platform notes.
+- `scripts/`: reproducible inspection and validation helpers.
+
+## Status
+
+Initial documentation scaffold only. No kernel source has been modified and no driver has been built or tested.
