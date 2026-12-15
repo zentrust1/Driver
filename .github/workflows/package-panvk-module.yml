@@ -1,0 +1,82 @@
+name: Package PanVK Vulkan HAL as a KernelSU module
+
+# Packages the upstream PanVK Android driver (zenithblue-oss/panvk-kbase-android)
+# as a KernelSU/Magisk module that replaces only the Vulkan HAL file on the
+# Advan X1. The driver is downloaded from the upstream release and checked against
+# two independent checksums before anything is packaged. Nothing here touches a
+# device.
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Upstream release tag"
+        default: "panvk-kbase-v26.3.1"
+      so_sha256:
+        description: "Expected SHA-256 of libvulkan_panfrost-android-aarch64.so"
+        default: "62c2b3f98ca987d5ab50b6f01e2d2c1c5b3ee995fe93666aa5da9415f65c3348"
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download upstream driver and checksums
+        run: |
+          set -eu
+          BASE="https://github.com/zenithblue-oss/panvk-kbase-android/releases/download/${{ inputs.release_tag }}"
+          curl -fsSL --retry 3 -o libvulkan_panfrost-android-aarch64.so "$BASE/libvulkan_panfrost-android-aarch64.so"
+          curl -fsSL --retry 3 -o SHA256SUMS "$BASE/SHA256SUMS"
+          ls -l libvulkan_panfrost-android-aarch64.so SHA256SUMS
+
+      - name: Verify checksums (pinned value and the release's own SHA256SUMS)
+        run: |
+          set -eu
+          got=$(sha256sum libvulkan_panfrost-android-aarch64.so | cut -d' ' -f1)
+          echo "downloaded : $got"
+          echo "pinned     : ${{ inputs.so_sha256 }}"
+          [ "$got" = "${{ inputs.so_sha256 }}" ] || { echo "::error::checksum differs from the pinned value"; exit 1; }
+          listed=$(grep -E ' \*?libvulkan_panfrost-android-aarch64\.so$' SHA256SUMS | cut -d' ' -f1)
+          echo "SHA256SUMS : $listed"
+          [ "$listed" = "$got" ] || { echo "::error::checksum differs from the release's SHA256SUMS"; exit 1; }
+          echo "both checksums agree"
+
+      - name: Inspect the binary (HAL entry, ICD exports, dependencies)
+        run: |
+          set -eu
+          f=libvulkan_panfrost-android-aarch64.so
+          readelf -h "$f" | grep -E 'Class|Machine'
+          echo "== SONAME =="
+          readelf -d "$f" | grep -E 'SONAME' || true
+          echo "== NEEDED (a vendor HAL may only load libraries the vendor namespace allows) =="
+          readelf -d "$f" | grep NEEDED
+          echo "== exported entry points =="
+          readelf --dyn-syms -W "$f" | awk '$7 != "UND" && ($8 == "HMI" || $8 ~ /^vk_icd/ || $8 == "vkGetInstanceProcAddr")' | awk '{print $8}' | sort -u
+          readelf --dyn-syms -W "$f" | awk '$7 != "UND" {print $8}' | grep -qx HMI || { echo "::error::no HMI export; the Android Vulkan HAL loader cannot use this file"; exit 1; }
+          echo "== size =="
+          ls -l "$f" | awk '{print $5}'
+
+      - name: Assemble the module
+        run: |
+          set -eu
+          out=pkg
+          rm -rf "$out"; mkdir -p "$out/system/vendor/lib64/hw/mt6789"
+          cp module/panvk/module.prop module/panvk/customize.sh "$out/"
+          cp libvulkan_panfrost-android-aarch64.so "$out/system/vendor/lib64/hw/mt6789/vulkan.mali.so"
+          sha256sum "$out/system/vendor/lib64/hw/mt6789/vulkan.mali.so" | sed 's#  .*#  vulkan.mali.so#' > "$out/panvk.sha256"
+          chmod 0755 "$out/customize.sh"
+          cd "$out"
+          zip -r9 "../advan-panvk-${{ inputs.release_tag }}.zip" .
+          cd ..
+          unzip -l "advan-panvk-${{ inputs.release_tag }}.zip"
+          sha256sum "advan-panvk-${{ inputs.release_tag }}.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: advan-panvk-module
+          path: advan-panvk-${{ inputs.release_tag }}.zip
+          if-no-files-found: error
