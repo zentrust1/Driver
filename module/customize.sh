@@ -29,14 +29,27 @@ if [ -z "$TARGET" ]; then
 fi
 ui_print "- Menimpa di: $TARGET"
 
+# Di beberapa HP (contoh MT6789) vulkan.mali.so hanyalah symlink ke subfolder SoC,
+# misalnya vulkan.mali.so -> mt6789/vulkan.mali.so. Timpa file aslinya supaya
+# symlink tetap utuh, bukan menggantinya dengan file biasa.
+OUT_DIR="$TARGET"
+OUT_NAME="$NAME"
+REAL="$(readlink -f "$TARGET/$NAME" 2>/dev/null)"
+if [ -n "$REAL" ] && [ "$REAL" != "$TARGET/$NAME" ] && [ -f "$REAL" ]; then
+  ui_print "- $NAME adalah symlink -> $REAL"
+  OUT_DIR="$(dirname "$REAL")"
+  OUT_NAME="$(basename "$REAL")"
+fi
+ui_print "- Berkas yang ditimpa: $OUT_DIR/$OUT_NAME"
+
 # /vendor di-overlay lewat /system/vendor pada Magisk/KernelSU
-case "$TARGET" in
-  /vendor/*) DEST="$MODPATH/system$TARGET" ;;
-  *)         DEST="$MODPATH$TARGET" ;;
+case "$OUT_DIR" in
+  /vendor/*) DEST="$MODPATH/system$OUT_DIR" ;;
+  *)         DEST="$MODPATH$OUT_DIR" ;;
 esac
 
 mkdir -p "$DEST"
-cp "$MODPATH/payload/vulkan.so" "$DEST/$NAME" || abort "! Gagal menyalin driver"
+cp "$MODPATH/payload/vulkan.so" "$DEST/$OUT_NAME" || abort "! Gagal menyalin driver"
 rm -rf "$MODPATH/payload"
 
 set_perm_recursive "$MODPATH/system" 0 0 0755 0644 u:object_r:vendor_file:s0
