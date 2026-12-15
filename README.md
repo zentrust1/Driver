@@ -81,3 +81,18 @@ build. See `docs/device-baseline-live.md` §3.
 
 No kernel source in this repository has been modified and no driver has been
 built, loaded, or flashed.
+
+## Build (GitHub Actions)
+
+`.github/workflows/build-mali-r43p0.yml` builds the Valhall r43p0 KBase module
+against the captured 5.10.276 configuration and symbol table. It builds only:
+it does not load, flash, or touch a device.
+
+Inputs: `mali_release` (`mali-r43p0` by default), `kernel_ref`
+(`sublevel-276`), and `enable_mtk_platform` (off by default, because the MTK
+platform blocks need 6.12-era glue headers).
+
+The MTK platform blocks are deliberately disabled in the first iteration so the
+build can reach an actual compile instead of stopping on missing headers. Each
+run uploads the full build log even when it fails, which is the point: the log
+is the work item.

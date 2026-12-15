@@ -1,0 +1,158 @@
+name: Build Mali KBase r43p0 (Valhall, 5.10.276)
+
+# Iteration 1.
+#
+# Goal: produce mali_kbase_mt6789.ko built against the exact kernel that runs on
+# the device (5.10.276-Yozora-KernelSU-Next), using the captured .config and
+# Module.symvers in artifacts/kernel-abi-5.10.276-32/.
+#
+# Deliberate choices:
+# - MTK platform blocks are OFF by default (MALI_PLATFORM_NAME=devicetree) so the
+#   build can succeed without the 6.12-era MTK headers. Turning them on is a
+#   separate, later step with an explicit input.
+# - The build is allowed to fail without losing the log or the partial output.
+# - Nothing here loads, flashes or touches a device.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mali_release:
+        description: "Rilis Mali Valhall di repo vendor"
+        type: choice
+        options:
+          - mali-r43p0
+          - mali-r38p1
+          - mali-r32p1
+        default: mali-r43p0
+      kernel_ref:
+        description: "Ref kernel di zentrust1/Gki-yozora"
+        default: "sublevel-276"
+      enable_mtk_platform:
+        description: "Aktifkan platform MTK (butuh header glue, kemungkinan gagal)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  ARCH: arm64
+  LLVM: 1
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout kernel 5.10.276
+        uses: actions/checkout@v4
+        with:
+          repository: zentrust1/Gki-yozora
+          ref: ${{ inputs.kernel_ref }}
+          path: kernel
+          fetch-depth: 1
+
+      - name: Checkout project (artifacts + scripts)
+        uses: actions/checkout@v4
+        with:
+          path: project
+
+      - name: Dependensi
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison flex libssl-dev libelf-dev cpio zip unzip xz-utils lz4 zstd \
+            python3 git curl dwarves binutils clang-15 lld-15 llvm-15 gcc-aarch64-linux-gnu
+          echo "/usr/lib/llvm-15/bin" >> "$GITHUB_PATH"
+
+      - name: Siapkan .config dan Module.symvers asli
+        run: |
+          set -x
+          cd kernel
+          mkdir -p out
+          cp ../project/artifacts/kernel-abi-5.10.276-32/.config out/.config
+          make ARCH=arm64 LLVM=1 LLVM_IAS=1 CC=clang LD=ld.lld AR=llvm-ar \
+               NM=llvm-nm OBJCOPY=llvm-objcopy STRIP=llvm-strip \
+               CROSS_COMPILE=aarch64-linux-gnu- O=$(pwd)/out olddefconfig
+          make ARCH=arm64 LLVM=1 LLVM_IAS=1 CC=clang LD=ld.lld AR=llvm-ar \
+               NM=llvm-nm OBJCOPY=llvm-objcopy STRIP=llvm-strip \
+               CROSS_COMPILE=aarch64-linux-gnu- O=$(pwd)/out -j"$(nproc)" modules_prepare
+          # Replace the generated (empty) symbol table with the device's own, so
+          # modpost checks against the CRCs of the running kernel.
+          cp ../project/artifacts/kernel-abi-5.10.276-32/Module.symvers out/Module.symvers
+          cat out/include/config/kernel.release
+          grep -E '^CONFIG_(MODVERSIONS|CFI_CLANG|SHADOW_CALL_STACK|MODULE_SIG)=' out/.config || true
+
+      - name: Ambil source Mali dan header MTK
+        run: |
+          git clone --depth 1 -b lineage-23.2 \
+            https://github.com/mt6789-transsion/android_vendor_mediatek_kernel_modules-6.12.git \
+            "$RUNNER_TEMP/vendor"
+          git clone --depth 1 -b vic \
+            https://github.com/xiaomi-mt6789-devs/kernel_xiaomi-yunluo.git \
+            "$RUNNER_TEMP/mtk-headers"
+          ls "$RUNNER_TEMP/vendor/gpu/gpu_mali/mali_valhall/${{ inputs.mali_release }}/drivers/gpu/arm/midgard" | head
+
+      - name: Build modul (kegagalan tidak menghapus log)
+        id: build
+        run: |
+          SRC="$RUNNER_TEMP/vendor/gpu/gpu_mali/mali_valhall/${{ inputs.mali_release }}/drivers/gpu/arm/midgard"
+          echo "SRC=$SRC" >> "$GITHUB_ENV"
+
+          if [ "${{ inputs.enable_mtk_platform }}" = "true" ]; then
+            PLATFORM_NAME=mtk_platform_common
+            cp -a "$RUNNER_TEMP/mtk-headers/drivers/gpu/mediatek/ged/include/." "$SRC/include/" || true
+            cp -a "$RUNNER_TEMP/mtk-headers/drivers/gpu/mediatek/gpufreq/." "$SRC/include/" || true
+          else
+            PLATFORM_NAME=devicetree
+          fi
+          echo "PLATFORM_NAME=$PLATFORM_NAME" >> "$GITHUB_ENV"
+
+          set +e
+          make -C kernel -k ARCH=arm64 LLVM=1 LLVM_IAS=1 CC=clang LD=ld.lld \
+            AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy STRIP=llvm-strip \
+            CROSS_COMPILE=aarch64-linux-gnu- O="$(pwd)/kernel/out" \
+            M="$SRC" \
+            CONFIG_MALI_MIDGARD=m \
+            CONFIG_MALI_PLATFORM_NAME="\"$PLATFORM_NAME\"" \
+            CONFIG_MALI_DEVFREQ=y CONFIG_PM_DEVFREQ=y CONFIG_DEVFREQ_THERMAL=y \
+            MALI_PLATFORM_NAME="$PLATFORM_NAME" \
+            MTK_PLATFORM=mt6789 MTK_PLATFORM_VERSION=mt6789 \
+            DEVICE_MODULES_PATH="$RUNNER_TEMP/mtk-headers" \
+            modules > mali-build.log 2>&1
+          RC=$?
+          echo "rc=$RC" >> "$GITHUB_ENV"
+
+          echo "== ringkasan error unik =="
+          grep -E "error:|fatal error:" mali-build.log | sed 's#.*/midgard/##' | sort | uniq -c | sort -rn | head -40 || true
+
+          find "$SRC" -name '*.ko' -print | tee ko-list.txt
+          exit 0
+
+      - name: Periksa hasil modul
+        if: always()
+        run: |
+          if [ ! -s ko-list.txt ]; then
+            echo "::warning::Tidak ada .ko dihasilkan pada iterasi ini"
+            exit 0
+          fi
+          KO=$(head -1 ko-list.txt)
+          cp "$KO" mali_kbase_mt6789.ko
+          echo "== modinfo =="
+          modinfo mali_kbase_mt6789.ko | grep -E '^(vermagic|depends|name|srcversion):' || true
+          echo "== cek simbol terhadap Module.symvers perangkat =="
+          sh project/scripts/check-symbols.sh \
+            project/artifacts/kernel-abi-5.10.276-32/Module.symvers \
+            mali_kbase_mt6789.ko | head -20 || true
+
+      - name: Unggah artefak
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mali-${{ inputs.mali_release }}-${{ inputs.enable_mtk_platform }}
+          path: |
+            mali-build.log
+            mali_kbase_mt6789.ko
+            ko-list.txt
+          if-no-files-found: warn
