@@ -1,0 +1,6 @@
+id=mali_panvk_ci
+name=Mali PanVK Vulkan (CI build)
+version=0
+versionCode=1
+author=build lewat GitHub Actions
+description=Ganti driver Vulkan Mali (vulkan.mali.so) dengan PanVK hasil build sendiri. Nonaktifkan modul untuk kembali ke driver asli.
