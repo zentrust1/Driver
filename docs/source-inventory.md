@@ -74,9 +74,20 @@ endif
 ```
 
 The live device loads `mtk_gpufreq_mt6789`, `mtk_gpufreq_wrapper` and `gpueb`.
-Mapping those module names onto `v1`, `v2` or `v2_legacy` is an open item and
-must be settled before porting, because the 45-symbol contract resolves against
-whichever variant is real.
+Naming in this tree points to the plain `v2` variant:
+
+- `gpufreq/v1` builds a single `mtk_gpufreq.o`, which does not match the live
+  module names.
+- `gpufreq/v2` builds `mtk_gpufreq_wrapper.o` plus per-SoC objects, matching
+  `mtk_gpufreq_wrapper` + `mtk_gpufreq_mt6789`.
+- `gpufreq/v2_legacy` builds `mtk_gpufreq_wrapper_legacy.o`, and the live device
+  loads `mtk_gpufreq_wrapper` without the `legacy` suffix.
+
+So the device is almost certainly on `gpufreq` v2. This is an inference from
+module naming, not a build-log confirmation; record the real
+`CONFIG_MTK_GPUFREQ_V2` / `CONFIG_MTK_GPU_LEGACY` values from the device build
+to close it. The distinction still matters, because the 45-symbol contract
+resolves against whichever variant is real.
 
 ## 3. The significant caveat: these are 6.12-era sources
 
