@@ -17,7 +17,7 @@ Rules for using this document:
 
 | # | Gate | Method | Pass criterion | Evidence | Status |
 | --- | --- | --- | --- | --- | --- |
-| A1 | Working driver identified | Inspect the module actually loaded at boot, including boot image contents | Loaded module file hash recorded, and it is reproducible from a known path | identical hashes in `/vendor/lib/modules` and `/vendor_dlkm/lib/modules` | partial |
+| A1 | Working driver identified | Live module metadata from `/sys/module/<name>/` compared with the file | Loaded module's `srcversion`/`scmversion` match the file on disk | live `srcversion` `8FB770E3…3CE12E` equals the file's; `scmversion` `gbb5c47aa4fec` matches vermagic; release string `r32p1-01eac0` | **pass** |
 | A2 | Working driver vermagic known | `modinfo -F vermagic` on the live module | Exact vermagic string recorded, including flags and arch | `5.10.233-android12-9-00060-gbb5c47aa4fec SMP preempt mod_unload modversions aarch64` | pass |
 | A3 | Kernel build identity known | `/proc/version`, toolchain string | Release, builder and compiler recorded and consistent | `5.10.276-Yozora-KernelSU-Next`, clang r416183b (§1) | pass |
 | A4 | Release-prefix difference explained | Review of `same_magic` in `kernel/module.c` | A documented, source-backed reason; no hand-waving | under `CONFIG_MODVERSIONS`, the release prefix is ignored and only the flag string is compared | **pass, resolved** |
@@ -57,7 +57,7 @@ against this `Module.symvers` and read the `modpost` verdict.
 
 | # | Gate | Method | Pass criterion | Evidence | Status |
 | --- | --- | --- | --- | --- | --- |
-| C1 | Device UAPI version recorded | Device JM ioctl header changelog max | Version recorded from the source that built the live module | audit says 11.31 for r32p1 | partial |
+| C1 | Device UAPI version recorded | Live module `version` string from `/sys/module/<name>/version` | Version recorded from the driver that is actually running | `r32p1-01eac0 (UK version 11.38)` — the device driver is patched forward from the repository's 11.31 | **pass** |
 | C2 | Candidate UAPI version recorded | Same for the r43p0 import | Version recorded | 11.38 (`import-audit-r43p0-gki-branch.md` §1) | partial |
 | C3 | PanVK backend expectation recorded | Pinned Mesa revision's KBase header/profile | Exact UAPI the userspace backend speaks | profile claims 11.0; unverified | open |
 | C4 | ioctl numbers compared | Diff of `_IOC` definitions | No changed or removed ioctl used by C3 | — | open |

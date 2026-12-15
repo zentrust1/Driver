@@ -37,7 +37,33 @@ stale copy hiding in the other directory.
 | `mali_mgm_mt6789.ko` | 29,376 | `e0081825230e344d` (first 16 hex only) | not collected |
 | `mali_prot_alloc_mt6789.ko` | 24,416 | `b1075d3f370bc4e3857864a2228ca37f9de6c1b68d390d815539bc09c08773eb` | `5822E81010FCF44D693B6FC` |
 
-All three carry the same vermagic:
+### The loaded module is the file above
+
+`/sys/module/mali_kbase_mt6789/` exposes the live module's own metadata, which
+settles whether the running driver is the file on disk:
+
+| Sysfs field | Value |
+| --- | --- |
+| `version` | `r32p1-01eac0 (UK version 11.38)` |
+| `srcversion` | `8FB770E3667126EC13CE12E` |
+| `scmversion` | `gbb5c47aa4fec` |
+| `coresize` | `1,069,056` bytes |
+| `initsize` | `0` |
+
+The live `srcversion` is identical to the file's `srcversion`, and
+`scmversion` matches the vermagic suffix. So the module that is actually running
+is the file recorded above — not a ramdisk copy and not a different build.
+
+Two facts follow, both of which correct earlier assumptions:
+
+1. The installed release is **r32p1-01eac0**, not r38p1 and not r43p0.
+2. Its kernel/userspace interface version is **UK 11.38**, not 11.31. The vendor
+   r32p1 tree in the modules repository tops out at 11.31, so the driver on this
+   device is not a vanilla vendor r32p1: it has been patched forward to 11.38.
+   Any UAPI comparison must use the device's own 11.38 surface, not the
+   repository's 11.31.
+
+All three modules carry the same vermagic:
 
 ```
 5.10.233-android12-9-00060-gbb5c47aa4fec SMP preempt mod_unload modversions aarch64
