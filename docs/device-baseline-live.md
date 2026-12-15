@@ -143,19 +143,22 @@ Other live facts:
 - Any change to exported symbol CRCs invalidates the working module set. That is
   why `34fab5f8` (regmap ABI revert) exists and why it must stay.
 
-## 6. What still has to be collected before a test build
+## 6. Artifacts collected, and what is still missing
 
-1. The device's `Module.symvers` (or `vmlinux.symvers`) from the kernel build
-   that produced `5.10.276-Yozora-KernelSU-Next`. This is the single most
-   valuable missing artifact: it turns CRC comparison from guesswork into a
-   mechanical check, and it is now the only thing between an interface contract
-   and an actual build.
-2. The exact `.config` used for that build, at least its Mali, MTK GPU, module
-   signing and `MODVERSIONS` entries.
-3. The vendor `mt6789` GPU platform glue source (`drivers/misc/mediatek` subset:
-   `gpufreq`, GED) matching this exact ROM.
-4. Optionally the boot log line showing `mali_kbase_mt6789` load, to confirm the
-   loaded instance is the file recorded above rather than a ramdisk copy.
+Collected on 2026-12-16 and stored in `artifacts/kernel-abi-5.10.276-32/`:
 
-Until 1–3 exist, a build can be attempted but its ABI verdict cannot be trusted;
-nothing here is a flashable or loadable driver.
+- `Module.symvers` — 14,696 symbols with CRCs
+- `.config` — exact build configuration
+- `include/config/kernel.release` — `5.10.276-Yozora-KernelSU-Next`, identical to
+  the running kernel
+
+Still missing:
+
+1. The vendor `mt6789` GPU platform glue source (`drivers/misc/mediatek` subset:
+   `gpufreq`, GED) matching this exact ROM. Without it, 45 of the 385 KBase
+   imports have no declaration and no build.
+2. Optionally the boot log line showing `mali_kbase_mt6789` load, to confirm the
+   loaded instance is the file recorded in §2 rather than a ramdisk copy.
+
+With the symbol table in hand, a candidate build can now be checked
+mechanically. Nothing here is a flashable or loadable driver.

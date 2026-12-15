@@ -21,7 +21,7 @@ Rules for using this document:
 | A2 | Working driver vermagic known | `modinfo -F vermagic` on the live module | Exact vermagic string recorded, including flags and arch | `5.10.233-android12-9-00060-gbb5c47aa4fec SMP preempt mod_unload modversions aarch64` | pass |
 | A3 | Kernel build identity known | `/proc/version`, toolchain string | Release, builder and compiler recorded and consistent | `5.10.276-Yozora-KernelSU-Next`, clang r416183b (§1) | pass |
 | A4 | Release-prefix difference explained | Review of `same_magic` in `kernel/module.c` | A documented, source-backed reason; no hand-waving | under `CONFIG_MODVERSIONS`, the release prefix is ignored and only the flag string is compared | **pass, resolved** |
-| A5 | Configuration baseline captured | Exact `.config` of the running kernel | File stored or hash recorded, with Mali and module-signing entries listed | — | open |
+| A5 | Configuration baseline captured | Exact `.config` of the running kernel | File stored or hash recorded, with Mali and module-signing entries listed | `.config` SHA-256 `b744cf4c…76acc8f3`; `CONFIG_MODVERSIONS=y`, `CONFIG_MODULE_UNLOAD=y`, `CONFIG_MODULE_FORCE_LOAD=y`, `CONFIG_MODULE_SIG` not set, no `CONFIG_MALI*`, no `CONFIG_MTK_GPU*` | **pass** |
 | A6 | Live module CRCs proven compatible | `Module.symvers` cross-check, or recorded inverse proof | Every CRC either verified, or the successful load of the unmodified module set accepted as evidence | modules load and are in use on the running kernel | partial |
 
 A4 is resolved: the `5.10.233` vermagic of vendor modules is not a
@@ -38,12 +38,20 @@ vendor-module-compatible. Any candidate module must preserve that.
 
 | # | Gate | Method | Pass criterion | Evidence | Status |
 | --- | --- | --- | --- | --- | --- |
-| B1 | Target symbol table obtained | `Module.symvers` / `vmlinux.symvers` from the exact kernel build | File present and its hash matches the running kernel build | — | open |
-| B2 | Imports enumerated | `readelf -sW` on the candidate module | Every undefined symbol listed | 385 undefined, 82 MTK/GED/gpufreq/DMA-ish (baseline only) | partial |
-| B3 | Imports resolvable | Intersect B2 with B1 | Zero unresolved imports | — | open |
-| B4 | CRCs match | Compare each import's CRC against B1 | Zero CRC mismatches | — | open |
-| B5 | Exports reviewed | List candidate exports | No export collides with the live `ged`/`gpufreq` stack | — | open |
+| B1 | Target symbol table obtained | `Module.symvers` / `vmlinux.symvers` from the exact kernel build | File present and its hash matches the running kernel build | `Module.symvers`, 14,696 symbols, SHA-256 `030fa31a…3358b0`, with `kernel.release` = `5.10.276-Yozora-KernelSU-Next` (identical to `/proc/version`) | **pass** |
+| B2 | Imports enumerated | `readelf -sW` on the live module | Every undefined symbol listed | 385 undefined in `mali_kbase_mt6789.ko` | pass |
+| B3 | Imports resolvable | Intersect B2 with B1 | Zero unresolvable imports | 340 of 385 resolve from this `Module.symvers`; 45 resolve only from MTK companion modules (`ged`, `gpufreq`, `aee`, `MTKGPUQoS`, `sspm`, `scmi`, `mtk_pbm`, `mtk_gpu_hal`) | **partial** |
+| B4 | CRCs match | Compare each import's CRC against B1 | Zero CRC mismatches | not yet possible for imports: modules do not store the CRC of symbols they import, only of symbols they export. Requires a build of the candidate module | open |
+| B5 | Exports reviewed | List candidate exports | No export collides with the live `ged`/`gpufreq` stack | live module exports 132 symbols with CRCs; none appear in `Module.symvers` (expected for an external module) | partial |
 | B6 | Module dependency order known | `modules.dep` on device | Candidate declares and honours the same order | 15 modules, see `device-baseline-live.md` §4 | partial |
+
+B1 is now satisfied by an artifact held in `artifacts/kernel-abi-5.10.276-32/`.
+B3 is why the 45-symbol list in `docs/mtk-interface-contract.md` exists: those
+are the exact MTK surfaces a ported KBase must not lose.
+
+B4 cannot be closed by inspection alone. Import CRCs live in the kernel, not
+in the module, so the only way to compare them is to build the candidate module
+against this `Module.symvers` and read the `modpost` verdict.
 
 ## C. KBase UAPI compatibility
 
@@ -107,15 +115,16 @@ Makefile and cannot be built at all.
 
 | Section | State |
 | --- | --- |
-| A. Baseline identity | A4 resolved; A5 (exact `.config`) still open |
-| B. Symbols and CRCs | blocked on B1 (`Module.symvers`) |
+| A. Baseline identity | A1 partial, A2–A5 pass, A6 partial |
+| B. Symbols and CRCs | B1, B2 pass; B3 blocked on MTK glue; B4 needs a build |
 | C. KBase UAPI | blocked on C3 |
 | D. Kernel API | D5 fails |
 | E. MTK platform | E2 fails |
 | F. Build-only | not started |
 | G. Runtime | not started |
 
-The current honest verdict: the target is now unambiguous (5.10.276 with
-vendor-compatible CRCs), but no gate beyond evidence collection has passed. The
-two hard failures remain build wiring (D5) and the missing platform directory
-(E2); both are fixable in the source tree without touching the device.
+The current honest verdict: the target is unambiguous (5.10.276 with
+vendor-compatible CRCs) and the symbol table is now in hand. The two hard
+failures remain build wiring (D5) and the missing platform directory (E2); both
+are fixable in the source tree without touching the device. B4 cannot be closed
+until a candidate module is actually built against the recorded `Module.symvers`.

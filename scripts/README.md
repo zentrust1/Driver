@@ -20,6 +20,21 @@ Some sections need root (`su`) and simply report themselves as unavailable
 without it. Review the output before attaching it to an issue or commit: it can
 contain a build fingerprint and serial-adjacent paths.
 
+## `check-symbols.sh`
+
+Compares a module's undefined symbols against a kernel `Module.symvers` and
+splits them into "satisfied by vmlinux" and "must come from companion modules".
+This is the mechanical version of the analysis in
+`docs/mtk-interface-contract.md`.
+
+```sh
+scripts/check-symbols.sh artifacts/kernel-abi-5.10.276-32/Module.symvers mali_kbase_mt6789.ko
+```
+
+On a phone without binutils it falls back to `su -c "readelf -sW ..."`, which
+still only reads the file. If you already captured a symbol dump, reuse it with
+`SYMS_FILE=symbols.txt` to avoid touching the device at all.
+
 ## Rules
 
 - Never run `insmod`, `rmmod` or `modprobe` on the active KBase stack.

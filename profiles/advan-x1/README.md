@@ -31,11 +31,9 @@ Read-only measurements of this device are recorded in
 vermagic, the 15-module dependency chain, symbol counts and device-node labels.
 Gate-by-gate evidence and pass criteria live in `docs/abi-checklist.md`.
 
-Open item, now resolved: the Mali modules on disk declare vermagic
+Open item: the Mali modules on disk declare vermagic
 `5.10.233-android12-9-00060-gbb5c47aa4fec` while the running kernel reports
-`5.10.276-Yozora-KernelSU-Next`. With `CONFIG_MODVERSIONS`, `same_magic()`
-skips the release prefix and compares only the flag string, so this is expected
-behaviour. The target stays 5.10.276 and the binding constraint is symbol CRC
-compatibility, not the version string.
+`5.10.276-Yozora-KernelSU-Next`. Resolve this before treating either release
+string as the CRC target.
 
 Do not put personal identifiers, account tokens or private keys in this profile.

@@ -64,7 +64,11 @@ Two further documents carry the current evidence base:
   device: kernel build identity, Mali module hashes and vermagic, the 15-module
   dependency chain, symbol counts, device-node labels.
 - `docs/abi-checklist.md` — every ABI/UAPI gate with its method, pass criterion
-  and current status. No gate beyond evidence collection has passed yet.
+  and current status.
+- `docs/mtk-interface-contract.md` — the 45 MTK symbols a ported KBase must keep,
+  derived from the live module and the captured symbol table.
+- `artifacts/kernel-abi-5.10.276-32/` — the kernel's own `Module.symvers` and
+  `.config`, so symbol checks are reproducible instead of guessed.
 
 Known point of confusion, now resolved: the Mali modules on disk declare
 vermagic `5.10.233-android12-9-...` while the running kernel reports
