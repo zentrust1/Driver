@@ -243,13 +243,64 @@ jobs:
           echo "== jumlah record __versions hasil build =="
           grep -c . built-crcs.tsv || true
 
+      - name: Strip debug dan laporan cakupan glue
+        if: always()
+        run: |
+          set -eu
+          # without pipefail, a failure inside the group below would be hidden
+          # by tee's exit status
+          set -o pipefail
+          [ -f mali_kbase_mt6789.ko ] || { echo "::warning::tidak ada .ko, laporan dilewati"; exit 0; }
+          {
+            echo "== ukuran =="
+            # The build output carries DWARF (about 35 MB). The vendor module is
+            # stripped (about 1.6 MB) and vendor_dlkm has only ~100 KB free, so
+            # only the stripped file can ever be installed. --strip-debug keeps
+            # the symbol table and every ELF section modpost wrote, including
+            # __versions and .modinfo.
+            llvm-strip --strip-debug -o mali_kbase_mt6789.stripped.ko mali_kbase_mt6789.ko
+            ls -l mali_kbase_mt6789.ko mali_kbase_mt6789.stripped.ko | awk '{print $5, $9}'
+
+            echo "== strip tidak mengubah ABI =="
+            sh project/scripts/extract-import-crcs.sh mali_kbase_mt6789.stripped.ko > stripped-crcs.tsv
+            cmp built-crcs.tsv stripped-crcs.tsv && echo "__versions identik sebelum/sesudah strip ($(grep -c . stripped-crcs.tsv) record)"
+            for k in name vermagic depends; do
+              a=$(modinfo -F "$k" mali_kbase_mt6789.ko); b=$(modinfo -F "$k" mali_kbase_mt6789.stripped.ko)
+              [ "$a" = "$b" ] && echo "modinfo $k sama: $a" || { echo "::error::modinfo $k berubah setelah strip"; exit 1; }
+            done
+            echo "sha256 stripped: $(sha256sum mali_kbase_mt6789.stripped.ko | cut -d' ' -f1)"
+
+            echo "== cakupan glue MTK terhadap modul stok (45 simbol) =="
+            # Not a pass/fail gate: it measures how much of the stock module's
+            # MTK surface this build still talks to. Anything missing here is a
+            # feature the stock driver has and this one does not.
+            awk -F'\t' '
+              FNR == NR { if ($0 ~ /^#/ || NF < 3) next; owner[$1] = $3; total++; next }
+              NF == 2 { got[$2] = 1 }
+              END {
+                for (s in owner) {
+                  if (s in got) { have[owner[s]]++; nhave++ } else { miss[owner[s]]++; list[owner[s]] = list[owner[s]] " " s; nmiss++ }
+                }
+                printf "terhubung: %d dari %d\n", nhave, total
+                printf "tidak terhubung: %d\n", nmiss
+                for (o in miss) printf "  %-20s %2d  %s\n", o, miss[o], list[o]
+              }' project/artifacts/kernel-abi-5.10.276-32/glue-owners.tsv built-crcs.tsv
+
+            echo "== impor jalur clock/regulator/PM runtime/thermal (kandidat ketergantungan DT) =="
+            # clk_*/regulator_*/pm_runtime_* here mean a code path still expects
+            # device tree clocks that this GPU node does not have.
+            cut -f2 built-crcs.tsv | grep -E '^(clk_|regulator_|pm_runtime_|__pm_runtime_|thermal_zone_)' | sort -u || true
+          } 2>&1 | tee report.txt
+
       - name: Unggah artefak
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: mali-${{ inputs.mali_release }}-platform-${{ inputs.enable_mtk_platform }}-dvfs${{ inputs.enable_mtk_dvfs }}
           path: |
+            report.txt
             mali-build.log
+            mali_kbase_mt6789.stripped.ko
             mali_kbase_mt6789.ko
             ko-list.txt
             built-crcs.tsv
