@@ -7,7 +7,19 @@
 # with MALI_PLATFORM_DIR=mt6789, and takes the LD2.0 branch when
 # platform/mt6789 exists. That branch is what names the module
 # mali_kbase_mt6789 instead of mali_kbase.
+#
+# The object path is written out instead of using the vendor idiom
+#
+#   curr := platform/$(MALI_PLATFORM_DIR)
+#   mali_kbase-y += $(curr)/mali_kbase_config_mt6789.o
+#
+# because that idiom breaks the platform/mtk_platform_common objects.
+# mali_kbase-y is a recursively expanded variable, and
+# platform/mtk_platform_common/Kbuild appends "$(curr)/mtk_platform_common.o"
+# to it. That file is included before this one, and it sets curr to its own
+# directory. Setting curr here would change what the earlier entry expands
+# to, and kbuild would then look for
+# platform/mt6789/mtk_platform_common.o, which does not exist. A literal path
+# leaves curr alone.
 
-curr := platform/$(MALI_PLATFORM_DIR)
-
-mali_kbase-y += $(curr)/mali_kbase_config_mt6789.o
+mali_kbase-y += platform/mt6789/mali_kbase_config_mt6789.o

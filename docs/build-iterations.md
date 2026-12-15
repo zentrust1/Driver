@@ -363,3 +363,47 @@ no `clk_get_rate`; this build imports `clk_get_rate`, `regulator_enable`,
 
 
 
+## Iteration 9 — the real platform was installed, and `curr` rewrote an earlier Kbuild
+
+Run `49644571673`, inputs `enable_mtk_platform=true`,
+`enable_mtk_dvfs=false`. The patch script installed `platform/mt6789`, the
+Makefile printed
+
+```
+*GPU [mtk-Kbuild] CONFIG_MTK_GPU_VERSION =
+*GPU [mtk-Kbuild] CONFIG_MALI_PLATFORM_NAME = "mt6789"
+```
+
+so LD2.0 was active and the target was `mali_kbase_mt6789.o` — the naming path
+that the stock module uses. 103 objects compiled. Then the link target failed
+without a single compiler error:
+
+```
+make[2]: *** No rule to make target '.../platform/mt6789/mtk_platform_common.o',
+        needed by '.../mali_kbase_mt6789.o'.
+```
+
+The missing path is the surprise: `mtk_platform_common.o` belongs to
+`platform/mtk_platform_common/`, not to `platform/mt6789/`.
+
+`platform/mtk_platform_common/Kbuild` contains
+
+```make
+curr := platform/mtk_platform_common
+mali_kbase-y += $(curr)/mtk_platform_common.o
+```
+
+`mali_kbase-y` is a recursively expanded variable, so `$(curr)` is expanded when
+the variable is used, not when the line is read. The top-level Makefile includes
+`platform/mtk_platform_common/Kbuild` at line 122 and
+`platform/$(MALI_PLATFORM_DIR)/Kbuild` at line 143. The new file set
+`curr := platform/$(MALI_PLATFORM_DIR)` in between, so the earlier entry expanded
+as `platform/mt6789/mtk_platform_common.o`.
+
+The fix is to not touch `curr` at all and write the object path literally. The
+devicetree Kbuild already does this (`platform/$(MALI_PLATFORM_DIR)/...` without
+`curr`), which is why the same variable never caused a problem before.
+
+The object count makes the same point from another side: 106 before (three
+devicetree objects plus the stub), 103 now (those four replaced by one platform
+object).
