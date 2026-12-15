@@ -67,6 +67,8 @@ Two further documents carry the current evidence base:
   and current status.
 - `docs/mtk-interface-contract.md` — the 45 MTK symbols a ported KBase must keep,
   derived from the live module and the captured symbol table.
+- `docs/source-inventory.md` — where every source input comes from, pinned by
+  repository, branch and commit, including the vendor 6.12 caveat.
 - `artifacts/kernel-abi-5.10.276-32/` — the kernel's own `Module.symvers` and
   `.config`, so symbol checks are reproducible instead of guessed.
 

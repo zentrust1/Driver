@@ -85,8 +85,8 @@ Makefile and cannot be built at all.
 
 | # | Gate | Method | Pass criterion | Evidence | Status |
 | --- | --- | --- | --- | --- | --- |
-| E1 | Platform glue source located | Identify the `drivers/misc/mediatek` subset matching this ROM | Source present with provenance recorded | — | open |
-| E2 | Platform directory resolved | `platform/$(MTK_PLATFORM)` for `mt6789` | Directory exists and matches the device | **absent** | fail |
+| E1 | Platform glue source located | Identify the `drivers/misc/mediatek` subset matching this ROM | Source present with provenance recorded | located: `mt6789-transsion/android_kernel_devices_modules-6.12` @ `8307c88d`, `drivers/gpu/mediatek/{ged,gpufreq,gpueb,hal,mt-plat}` + `drivers/misc/mediatek`; 6.12-era, needs 5.10 adaptation | **partial** |
+| E2 | Platform directory resolved | `platform/$(MTK_PLATFORM)` for `mt6789` | Directory exists and matches the device | r43p0 carries no per-SoC platform directory at all (r32p1 has mt6768/mt6781/… but not mt6789) | fail |
 | E3 | DVFS path reviewed | `gpufreq` v1 vs v2, GED callbacks | One path chosen and documented | — | open |
 | E4 | Power sequencing reviewed | Power on/off, runtime PM, idle states | Sequence matches the known-good driver | — | open |
 | E5 | Thermal and devfreq reviewed | Thermal governor hooks, `devfreq` registration | No duplicate or missing registration | — | open |

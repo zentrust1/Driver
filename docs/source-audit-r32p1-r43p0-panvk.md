@@ -88,3 +88,26 @@ Required checks:
 ## 8. Next inputs needed to turn this audit into a real patch
 
 The project needs the exact kernel tree used for the Advan X1 5.10.276 build (or its GitHub URL), its matching `.config` and `Module.symvers`, plus the device's current Mali module metadata and module dependency list. Without those, any 5.10 compatibility patch would be guesswork.
+
+## 9. Update 2026-12-16: inputs located
+
+All four inputs named in section 8 have been located, and the earlier
+"no `platform/mt6789`" observation is now explained rather than merely
+repeated:
+
+- Kernel build artifacts: `artifacts/kernel-abi-5.10.276-32/`
+  (`Module.symvers`, `.config`, `kernel.release`).
+- Device module metadata and dependency list: `docs/device-baseline-live.md`.
+- r32p1 device baseline source: `mt6789-transsion/android_vendor_mediatek_kernel_modules-6.12`,
+  branch `lineage-23.2`, subtree `gpu/gpu_mali/mali_valhall/mali-r32p1`.
+- MTK GPU glue source: `mt6789-transsion/android_kernel_devices_modules-6.12`,
+  `drivers/gpu/mediatek/` (`ged`, `gpufreq` v1/v2/v2_legacy, `gpueb`, `hal`,
+  `mt-plat`) plus `drivers/misc/mediatek/`.
+
+The r43p0 subtree in that vendor repository is byte-identical to the import on
+`Gki-yozora:backport-mali-r43p0-drivers`, so the source is faithfully captured.
+
+Caveat added by this finding: both vendor repositories are 6.12-era sources
+while the target kernel is 5.10.276. The glue is therefore a readable baseline,
+not a drop-in tree. See `docs/source-inventory.md` for the full inventory and
+provenance record.
