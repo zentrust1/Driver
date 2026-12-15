@@ -188,6 +188,16 @@ jobs:
             | sed -E 's#.*/midgard/##; s#:[0-9]+:[0-9]+:##' \
             | sort | uniq -c | sort -rn | head -40 || true
 
+          # make -k can fail without a single compiler "error:" line (a missing
+          # rule or a link failure), and the artifact holding the full log may not
+          # be reachable from where the run is reviewed. Print the lines that say
+          # what failed into the job log itself.
+          echo "== kegagalan make/link =="
+          grep -n -E '\*\*\*|No rule to make|undefined (symbol|reference)|ld\.lld: error|Error [0-9]+$' mali-build.log \
+            | sed -E "s#$SRC/##g" | head -40 || true
+          echo "== 25 baris terakhir log build =="
+          tail -25 mali-build.log | sed -E "s#$SRC/##g" || true
+
           find "$SRC" -name '*.ko' -print > ko-list.txt
           cat ko-list.txt
 
