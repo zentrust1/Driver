@@ -137,6 +137,13 @@ c_link_args = ['-Wl,-z,max-page-size=16384']
 cpp_link_args = ['-Wl,-z,max-page-size=16384']
 EOF
 
+# libdrm untuk Android dibangun dari subproject Mesa (hanya library inti, tanpa driver GPU lain)
+LIBDRM_OPTS="-Dlibdrm:intel=disabled -Dlibdrm:radeon=disabled -Dlibdrm:amdgpu=disabled \
+  -Dlibdrm:nouveau=disabled -Dlibdrm:vmwgfx=disabled -Dlibdrm:freedreno=disabled \
+  -Dlibdrm:etnaviv=disabled -Dlibdrm:exynos=disabled -Dlibdrm:omap=disabled \
+  -Dlibdrm:tegra=disabled -Dlibdrm:vc4=disabled -Dlibdrm:valgrind=disabled \
+  -Dlibdrm:cairo-tests=disabled -Dlibdrm:man-pages=disabled -Dlibdrm:udev=false"
+
 # ---------------------------------------------------------------- Vulkan (PanVK)
 # Kalau sumber Mesa membawa daftar opsi sendiri (seperti repo FristOneRR), pakai itu.
 VK_OPTS=""
@@ -160,7 +167,7 @@ say "Build Vulkan (PanVK)"
 meson setup build-vulkan mesa \
   --cross-file android-cross.txt \
   --prefix=/usr -Dbuildtype=release -Db_lto=false -Dstrip=true \
-  --force-fallback-for=expat,zlib \
+  --force-fallback-for=expat,zlib,libdrm $LIBDRM_OPTS \
   $VK_OPTS $EXTRA_MESON_ARGS
 ninja -C build-vulkan
 DESTDIR="$WORK/install-vulkan" ninja -C build-vulkan install
@@ -184,7 +191,7 @@ if [ "$WITH_ZINK" = "true" ]; then
     meson setup build-zink mesa \
       --cross-file android-cross.txt \
       --prefix=/usr -Dbuildtype=release -Db_lto=false -Dstrip=true \
-      --force-fallback-for=expat,zlib \
+      --force-fallback-for=expat,zlib,libdrm $LIBDRM_OPTS \
       -Dvulkan-drivers= -Dgallium-drivers=zink -Dplatforms=android \
       -Dplatform-sdk-version="$API_LEVEL" -Dandroid-stub=true -Dandroid-libbacktrace=disabled \
       -Dglx=disabled -Degl=enabled -Dgbm=disabled -Dgles1=disabled -Dgles2=enabled -Dopengl=true \
