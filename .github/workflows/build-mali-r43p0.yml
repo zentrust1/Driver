@@ -158,7 +158,13 @@ jobs:
           DVFS_DEFINE=
           KCFLAGS_EXTRA=
           if [ "${{ inputs.enable_mtk_dvfs }}" = "true" ]; then
-            DVFS_DEFINE='CONFIG_MALI_MIDGARD_DVFS=y CONFIG_MALI_MTK_DVFS_POLICY=y CONFIG_MALI_MTK_DEVFREQ_GOVERNOR=y'
+            # CONFIG_MTK_GPU_COMMON_DVFS_SUPPORT is the switch Kbuild-mtk-custom-env
+            # turns into BOTH -DCONFIG_MALI_MTK_DVFS_POLICY and
+            # -DCONFIG_MALI_MTK_DVFS_LOADING_MODE. LOADING_MODE selects the _ex_fp
+            # utilisation callback and mtk_notify_gpu_freq_change_fp, which is what
+            # the stock module imports; without it the #else branch references
+            # ged_dvfs_cal_gpu_utilization_fp, which this GED does not export.
+            DVFS_DEFINE='CONFIG_MTK_GPU_COMMON_DVFS_SUPPORT=y CONFIG_MALI_MIDGARD_DVFS=y CONFIG_MALI_MTK_DVFS_POLICY=y CONFIG_MALI_MTK_DEVFREQ_GOVERNOR=y'
             KCFLAGS_EXTRA='-DCONFIG_MALI_MIDGARD_DVFS -DCONFIG_MALI_MTK_DVFS_POLICY -DCONFIG_MALI_MTK_DEVFREQ_GOVERNOR'
           fi
 
