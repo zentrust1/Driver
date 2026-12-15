@@ -81,6 +81,14 @@ This confirms and sharpens section 3 of
 `source-audit-r32p1-r43p0-panvk.md`: the missing `platform/mt6789` is now a
 blocking, verified fact rather than a suspicion.
 
+Cross-check on the live device: `mali_kbase_mt6789.ko` declares dependencies on
+`ged`, `mtk_gpufreq_wrapper`, `mtk_gpu_qos`, `mtk_gpu_hal`, `sspm_v3`,
+`mtk_pbm`, `gpueb`, `mtk-ssc`, `mtk_tinysys_ipi`, `mtk_rpmsg_mbox`, `mtk-mbox`,
+`mtk_mdpm`, `mtk_dynamic_loading_throttling`, `mtk_low_battery_throttling` and
+`irq-dbg`, and has 82 undefined symbols in the MTK/GED/gpufreq/DMA family. None
+of those sources or headers exist in this branch. See `device-baseline-live.md`
+§4 for the full measurement.
+
 ## 4. Hygiene findings
 
 Vendor build files were committed in a scrubbed state, which is evidence the

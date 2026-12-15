@@ -58,5 +58,18 @@ kernel build, has no MT6789 platform glue, and has never been compiled or
 tested. See `docs/import-audit-r43p0-gki-branch.md` for the verified findings
 and the ordered next steps.
 
+Two further documents carry the current evidence base:
+
+- `docs/device-baseline-live.md` — read-only measurements of the running
+  device: kernel build identity, Mali module hashes and vermagic, the 15-module
+  dependency chain, symbol counts, device-node labels.
+- `docs/abi-checklist.md` — every ABI/UAPI gate with its method, pass criterion
+  and current status. No gate beyond evidence collection has passed yet.
+
+Known blocker: the Mali modules on disk declare vermagic
+`5.10.233-android12-9-00060-gbb5c47aa4fec` while the running kernel reports
+`5.10.276-Yozora-KernelSU-Next`. That contradiction must be resolved before any
+CRC comparison, because it decides which kernel is the real target.
+
 No kernel source in this repository has been modified and no driver has been
 built, loaded, or flashed.
