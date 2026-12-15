@@ -55,6 +55,21 @@ if [ "$MERGE_UPSTREAM" = "true" ]; then
     warn "Merge upstream konflik, dibatalkan. Build memakai sumber tanpa merge."
   fi
 fi
+# Patch: sebagian fork menambahkan -llog (library Android) tanpa syarat, sehingga alat host
+# (mesa_clc dll) gagal di-link di Linux. Jadikan bersyarat hanya untuk target Android.
+python3 - "$WORK/mesa/meson.build" <<'PYEOF'
+import re, sys
+p = sys.argv[1]
+s = open(p).read()
+pat = re.compile(r"^([ \t]*)add_project_link_arguments\(\s*'-llog'.*?\)\s*$", re.S | re.M)
+m = pat.search(s)
+if m and "host_machine.system() == 'android'" not in s[max(0, m.start() - 120):m.start()]:
+    blk = m.group(0)
+    s = s[:m.start()] + "if host_machine.system() == 'android'\n" + blk + "\nendif" + s[m.end():]
+    open(p, 'w').write(s)
+    print("patch -llog diterapkan")
+PYEOF
+
 MESA_VERSION="$(cat mesa/VERSION 2>/dev/null || echo unknown)"
 
 # ---------------------------------------------------------------- Python tools
