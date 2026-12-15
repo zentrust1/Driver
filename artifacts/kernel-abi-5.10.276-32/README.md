@@ -8,8 +8,17 @@ Build artifacts captured from the device's kernel build, supplied as
 | `Module.symvers` | 14,696 exported symbols with CRCs, from the kernel build |
 | `.config` | exact kernel configuration used for that build |
 | `include/config/kernel.release` | `5.10.276-Yozora-KernelSU-Next` |
+| `import-crcs.txt` | 386 imported-symbol CRCs read from the stock module's `__versions` |
+| `glue-owners.tsv` | the 45 MTK glue imports: symbol, CRC, owning loaded module |
 
-Integrity: see `SHA256SUMS`.
+Integrity: see `SHA256SUMS` (`.config`, `Module.symvers`, `kernel.release`).
+
+`import-crcs.txt` and `glue-owners.tsv` are not kernel build output. They are
+read-only extracts from the working `mali_kbase_mt6789.ko` on the device, made
+with `scripts/extract-import-crcs.sh` and `/proc/kallsyms`. They are kept here
+because they are the input to `scripts/make-glue-symvers.sh`, which is what makes
+the 45 MTK imports resolvable with their real CRCs instead of guessed ones. See
+`docs/kbase-glue-bridge.md`.
 
 ## Why these files are here
 

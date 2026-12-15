@@ -72,6 +72,9 @@ Two further documents carry the current evidence base:
 - `docs/panvk-system-wide.md` — what "system-wide PanVK" requires on this ROM:
   the Vulkan HAL shim that must be replaced, the overlay path already proven on
   the device, and why the KBase `.ko` cannot use the same mechanism.
+- `docs/kbase-glue-bridge.md` — how r43p0 is built over the stock MTK glue:
+  the 45 symbols with their owner modules, the CRC bridge extracted from the
+  stock module's `__versions`, the header shim, and the 5.10 API layer.
 - `artifacts/kernel-abi-5.10.276-32/` — the kernel's own `Module.symvers` and
   `.config`, so symbol checks are reproducible instead of guessed.
 

@@ -40,8 +40,8 @@ vendor-module-compatible. Any candidate module must preserve that.
 | --- | --- | --- | --- | --- | --- |
 | B1 | Target symbol table obtained | `Module.symvers` / `vmlinux.symvers` from the exact kernel build | File present and its hash matches the running kernel build | `Module.symvers`, 14,696 symbols, SHA-256 `030fa31a…3358b0`, with `kernel.release` = `5.10.276-Yozora-KernelSU-Next` (identical to `/proc/version`) | **pass** |
 | B2 | Imports enumerated | `readelf -sW` on the live module | Every undefined symbol listed | 385 undefined in `mali_kbase_mt6789.ko` | pass |
-| B3 | Imports resolvable | Intersect B2 with B1 | Zero unresolvable imports | 340 of 385 resolve from this `Module.symvers`; 45 resolve only from MTK companion modules (`ged`, `gpufreq`, `aee`, `MTKGPUQoS`, `sspm`, `scmi`, `mtk_pbm`, `mtk_gpu_hal`) | **partial** |
-| B4 | CRCs match | Compare each import's CRC against B1 | Zero CRC mismatches | not yet possible for imports: modules do not store the CRC of symbols they import, only of symbols they export. Requires a build of the candidate module | open |
+| B3 | Imports resolvable | Intersect B2 with B1, then confirm each remainder in `/proc/kallsyms` | Zero unresolvable imports, each with a named owner | 340 of the 385 undefined symbols resolve from this `Module.symvers` (`module_layout` makes 341 of the 386 `__versions` records); the 45 MTK ones all exist in `/proc/kallsyms` with owners: `mtk_gpufreq_wrapper` 15, `mtk_gpu_hal` 12, `ged` 9, `sspm_v3` 3, `tinysys_scmi` 2, `mrdump` 2, `mtk_gpu_qos` 1, `irq_dbg` 1 | **pass** |
+| B4 | CRCs match | Read the candidate module's `__versions` and compare with B1 plus the glue fragment | Zero CRC mismatches | Imports *are* recorded in the module, in `__versions` (386 records, 0x6080 bytes). Extraction gives 341/341 match with B1 and 0 mismatches; the 45 glue CRCs are therefore the real exported CRCs. CI asserts all 45 against `glue-owners.tsv` on every build | **pass (method)**, build assertion pending |
 | B5 | Exports reviewed | List candidate exports | No export collides with the live `ged`/`gpufreq` stack | live module exports 132 symbols with CRCs; none appear in `Module.symvers` (expected for an external module) | partial |
 | B6 | Module dependency order known | `modules.dep` on device | Candidate declares and honours the same order | 15 modules, see `device-baseline-live.md` §4 | partial |
 
@@ -49,9 +49,12 @@ B1 is now satisfied by an artifact held in `artifacts/kernel-abi-5.10.276-32/`.
 B3 is why the 45-symbol list in `docs/mtk-interface-contract.md` exists: those
 are the exact MTK surfaces a ported KBase must not lose.
 
-B4 cannot be closed by inspection alone. Import CRCs live in the kernel, not
-in the module, so the only way to compare them is to build the candidate module
-against this `Module.symvers` and read the `modpost` verdict.
+B4 used to be described here as impossible without a build, on the assumption that
+modules only store CRCs of symbols they export. That was wrong. `__versions`
+holds one `modversion_info` record per **imported** symbol, so the expected CRCs
+are readable from the stock module itself. See `docs/kbase-glue-bridge.md` §2 for
+the extraction and the 341/341 validation. The build is still what proves the
+candidate, but it no longer has to guess what to prove.
 
 ## C. KBase UAPI compatibility
 
@@ -116,7 +119,7 @@ Makefile and cannot be built at all.
 | Section | State |
 | --- | --- |
 | A. Baseline identity | A1–A5 pass, A6 partial |
-| B. Symbols and CRCs | B1, B2 pass; B3 blocked on MTK glue; B4 needs a build |
+| B. Symbols and CRCs | B1–B4 pass; B5 partial; B6 partial |
 | C. KBase UAPI | C1, C2 pass; C3 partial; C4–C7 open |
 | D. Kernel API | D5 fails |
 | E. MTK platform | E2 fails |

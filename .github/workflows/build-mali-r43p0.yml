@@ -1,17 +1,14 @@
-name: Build Mali KBase r43p0 (Valhall, 5.10.276)
+name: Build Mali KBase r43p0 (Valhall, 5.10.276, device ABI)
 
-# Iteration 1.
+# Produces mali_kbase_mt6789.ko built against the exact kernel that runs on the
+# device:
+#   - .config and Module.symvers captured from that kernel build
+#   - plus glue.symvers, generated from the CRCs the stock module recorded in its
+#     own __versions section for the 45 MTK glue symbols
+#   - built with the same clang the kernel was built with (r416183b), because the
+#     kernel has CFI_CLANG and SHADOW_CALL_STACK enabled
 #
-# Goal: produce mali_kbase_mt6789.ko built against the exact kernel that runs on
-# the device (5.10.276-Yozora-KernelSU-Next), using the captured .config and
-# Module.symvers in artifacts/kernel-abi-5.10.276-32/.
-#
-# Deliberate choices:
-# - MTK platform blocks are OFF by default (MALI_PLATFORM_NAME=devicetree) so the
-#   build can succeed without the 6.12-era MTK headers. Turning them on is a
-#   separate, later step with an explicit input.
-# - The build is allowed to fail without losing the log or the partial output.
-# - Nothing here loads, flashes or touches a device.
+# Nothing here loads, flashes or touches a device.
 
 on:
   workflow_dispatch:
@@ -38,6 +35,7 @@ permissions:
 env:
   ARCH: arm64
   LLVM: 1
+  KERNEL_REPO: zentrust1/Gki-yozora
 
 jobs:
   build:
@@ -45,10 +43,10 @@ jobs:
     timeout-minutes: 120
 
     steps:
-      - name: Checkout kernel 5.10.276
+      - name: Checkout kernel (5.10.276)
         uses: actions/checkout@v4
         with:
-          repository: zentrust1/Gki-yozora
+          repository: ${{ env.KERNEL_REPO }}
           ref: ${{ inputs.kernel_ref }}
           path: kernel
           fetch-depth: 1
@@ -58,93 +56,138 @@ jobs:
         with:
           path: project
 
-      - name: Dependensi
+      - name: Toolchain yang sama dengan build kernel
+        run: |
+          git clone --depth 1 \
+            https://github.com/LineageOS/android_prebuilts_clang_kernel_linux-x86_clang-r416183b.git \
+            "$RUNNER_TEMP/clang-r416183b"
+          echo "$RUNNER_TEMP/clang-r416183b/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/clang-r416183b/bin/clang" --version
+
+      - name: Dependensi host
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             bc bison flex libssl-dev libelf-dev cpio zip unzip xz-utils lz4 zstd \
-            python3 git curl dwarves binutils clang-15 lld-15 llvm-15 gcc-aarch64-linux-gnu
-          echo "/usr/lib/llvm-15/bin" >> "$GITHUB_PATH"
+            python3 git curl dwarves
+          clang --version
+          ld.lld --version
 
-      - name: Siapkan .config dan Module.symvers asli
+      - name: Siapkan .config asli perangkat
         run: |
-          set -x
+          set -eu
           cd kernel
           mkdir -p out
           cp ../project/artifacts/kernel-abi-5.10.276-32/.config out/.config
-          make ARCH=arm64 LLVM=1 LLVM_IAS=1 CC=clang LD=ld.lld AR=llvm-ar \
-               NM=llvm-nm OBJCOPY=llvm-objcopy STRIP=llvm-strip \
-               CROSS_COMPILE=aarch64-linux-gnu- O=$(pwd)/out olddefconfig
-          make ARCH=arm64 LLVM=1 LLVM_IAS=1 CC=clang LD=ld.lld AR=llvm-ar \
-               NM=llvm-nm OBJCOPY=llvm-objcopy STRIP=llvm-strip \
-               CROSS_COMPILE=aarch64-linux-gnu- O=$(pwd)/out -j"$(nproc)" modules_prepare
-          # Replace the generated (empty) symbol table with the device's own, so
-          # modpost checks against the CRCs of the running kernel.
-          cp ../project/artifacts/kernel-abi-5.10.276-32/Module.symvers out/Module.symvers
+          make ARCH=arm64 LLVM=1 LLVM_IAS=1 O="$PWD/out" olddefconfig
+          make ARCH=arm64 LLVM=1 LLVM_IAS=1 O="$PWD/out" -j"$(nproc)" modules_prepare
+          echo "== kernel.release =="
           cat out/include/config/kernel.release
-          grep -E '^CONFIG_(MODVERSIONS|CFI_CLANG|SHADOW_CALL_STACK|MODULE_SIG)=' out/.config || true
+          echo "== opsi ABI yang harus tetap =="
+          grep -E '^CONFIG_(MODVERSIONS|CFI_CLANG|SHADOW_CALL_STACK|MODULE_SIG|LTO_CLANG)' out/.config || true
+          for opt in CONFIG_MODVERSIONS=y CONFIG_CFI_CLANG=y CONFIG_SHADOW_CALL_STACK=y; do
+            grep -qx "$opt" out/.config || {
+              echo "::error::$opt hilang setelah olddefconfig; modul tidak akan kompatibel"
+              exit 1
+            }
+          done
+          if grep -qx 'CONFIG_MODULE_SIG=y' out/.config; then
+            echo "::error::CONFIG_MODULE_SIG=y tidak ada di build perangkat; konfigurasi salah"
+            exit 1
+          fi
 
-      - name: Ambil source Mali dan header MTK
+      - name: Susun Module.symvers = vmlinux + glue MTK
+        run: |
+          set -eu
+          cd kernel
+          cp ../project/artifacts/kernel-abi-5.10.276-32/Module.symvers out/Module.symvers
+          sh ../project/scripts/make-glue-symvers.sh \
+            ../project/artifacts/kernel-abi-5.10.276-32/Module.symvers \
+            ../project/artifacts/kernel-abi-5.10.276-32/glue-owners.tsv \
+            out/glue.symvers
+          cat out/glue.symvers >> out/Module.symvers
+          echo "total simbol di Module.symvers: $(wc -l < out/Module.symvers)"
+
+      - name: Ambil source Mali
         run: |
           git clone --depth 1 -b lineage-23.2 \
             https://github.com/mt6789-transsion/android_vendor_mediatek_kernel_modules-6.12.git \
             "$RUNNER_TEMP/vendor"
-          git clone --depth 1 -b vic \
-            https://github.com/xiaomi-mt6789-devs/kernel_xiaomi-yunluo.git \
-            "$RUNNER_TEMP/mtk-headers"
-          ls "$RUNNER_TEMP/vendor/gpu/gpu_mali/mali_valhall/${{ inputs.mali_release }}/drivers/gpu/arm/midgard" | head
+          SRC="$RUNNER_TEMP/vendor/gpu/gpu_mali/mali_valhall/${{ inputs.mali_release }}/drivers/gpu/arm/midgard"
+          test -d "$SRC"
+          echo "SRC=$SRC" >> "$GITHUB_ENV"
+          ls "$SRC" | head
 
-      - name: Build modul (kegagalan tidak menghapus log)
+      - name: Header glue MTK (opsional)
+        if: ${{ inputs.enable_mtk_platform }}
+        run: |
+          git clone --depth 1 \
+            https://github.com/mt6789-transsion/android_kernel_devices_modules-6.12.git \
+            "$RUNNER_TEMP/mtk-headers"
+
+      - name: Build modul
         id: build
         run: |
-          SRC="$RUNNER_TEMP/vendor/gpu/gpu_mali/mali_valhall/${{ inputs.mali_release }}/drivers/gpu/arm/midgard"
-          echo "SRC=$SRC" >> "$GITHUB_ENV"
-
+          set +e
           if [ "${{ inputs.enable_mtk_platform }}" = "true" ]; then
             PLATFORM_NAME=mtk_platform_common
-            cp -a "$RUNNER_TEMP/mtk-headers/drivers/gpu/mediatek/ged/include/." "$SRC/include/" || true
-            cp -a "$RUNNER_TEMP/mtk-headers/drivers/gpu/mediatek/gpufreq/." "$SRC/include/" || true
           else
             PLATFORM_NAME=devicetree
           fi
           echo "PLATFORM_NAME=$PLATFORM_NAME" >> "$GITHUB_ENV"
 
-          set +e
-          make -C kernel -k ARCH=arm64 LLVM=1 LLVM_IAS=1 CC=clang LD=ld.lld \
-            AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy STRIP=llvm-strip \
-            CROSS_COMPILE=aarch64-linux-gnu- O="$(pwd)/kernel/out" \
-            M="$SRC" \
+          make -C kernel -k ARCH=arm64 LLVM=1 LLVM_IAS=1 \
+            O="$PWD/kernel/out" M="$SRC" \
             CONFIG_MALI_MIDGARD=m \
             CONFIG_MALI_PLATFORM_NAME="\"$PLATFORM_NAME\"" \
             CONFIG_MALI_DEVFREQ=y CONFIG_PM_DEVFREQ=y CONFIG_DEVFREQ_THERMAL=y \
             MALI_PLATFORM_NAME="$PLATFORM_NAME" \
-            MTK_PLATFORM=mt6789 MTK_PLATFORM_VERSION=mt6789 \
-            DEVICE_MODULES_PATH="$RUNNER_TEMP/mtk-headers" \
+            MTK_PLATFORM=mt6789 DEVICE_MODULES_PATH="$RUNNER_TEMP/mtk-headers" \
             modules > mali-build.log 2>&1
-          RC=$?
-          echo "rc=$RC" >> "$GITHUB_ENV"
+          echo "rc=$?" >> "$GITHUB_ENV"
 
-          echo "== ringkasan error unik =="
-          grep -E "error:|fatal error:" mali-build.log | sed 's#.*/midgard/##' | sort | uniq -c | sort -rn | head -40 || true
+          echo "== error unik =="
+          grep -E "error:|fatal error:" mali-build.log \
+            | sed -E 's#.*/midgard/##; s#:[0-9]+:[0-9]+:##' \
+            | sort | uniq -c | sort -rn | head -40 || true
 
-          find "$SRC" -name '*.ko' -print | tee ko-list.txt
-          exit 0
+          find "$SRC" -name '*.ko' -print > ko-list.txt
+          cat ko-list.txt
 
-      - name: Periksa hasil modul
+      - name: Verifikasi modul terhadap ABI perangkat
         if: always()
         run: |
+          set -eu
           if [ ! -s ko-list.txt ]; then
-            echo "::warning::Tidak ada .ko dihasilkan pada iterasi ini"
+            echo "::warning::Belum ada .ko pada iterasi ini; log tetap diunggah"
             exit 0
           fi
           KO=$(head -1 ko-list.txt)
           cp "$KO" mali_kbase_mt6789.ko
+
           echo "== modinfo =="
           modinfo mali_kbase_mt6789.ko | grep -E '^(vermagic|depends|name|srcversion):' || true
-          echo "== cek simbol terhadap Module.symvers perangkat =="
+
+          echo "== simbol impor yang belum ter-resolve =="
           sh project/scripts/check-symbols.sh \
             project/artifacts/kernel-abi-5.10.276-32/Module.symvers \
             mali_kbase_mt6789.ko | head -20 || true
+
+          echo "== CRC glue yang benar-benar tertulis di modul hasil build =="
+          sh project/scripts/extract-import-crcs.sh mali_kbase_mt6789.ko > built-crcs.tsv || true
+          awk -F'\t' '
+            FNR == NR { if ($0 ~ /^#/ || NF < 3) next; want[$1] = $2; next }
+            NF == 2 && ($2 in want) { got[$2] = $1 }
+            END {
+              bad = 0; ok = 0
+              for (s in want) {
+                if (!(s in got)) { printf "MISSING %s\n", s; bad++; continue }
+                if (got[s] == want[s]) ok++
+                else { printf "MISMATCH %s built=%s expected=%s\n", s, got[s], want[s]; bad++ }
+              }
+              printf "glue CRC: %d cocok, %d bermasalah\n", ok, bad
+              if (bad) exit 1
+            }' project/artifacts/kernel-abi-5.10.276-32/glue-owners.tsv built-crcs.tsv
 
       - name: Unggah artefak
         if: always()
@@ -155,4 +198,5 @@ jobs:
             mali-build.log
             mali_kbase_mt6789.ko
             ko-list.txt
+            built-crcs.tsv
           if-no-files-found: warn
