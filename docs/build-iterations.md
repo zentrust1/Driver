@@ -313,6 +313,53 @@ The patch script now writes the `.o` form. It still fails hard when the entry
 cannot be added, and the build fails hard when no `.ko` is produced, so this
 class of mistake cannot pass silently.
 
+## Iteration 8 — a module, and its ABI measured against the stock one
+
+Run `49635295573`, conclusion `success`.
+
+```
+mali_kbase.ko   37,040,864 bytes   (unstripped)
+vermagic:       5.10.276-Yozora-KernelSU-Next+ SMP preempt mod_unload modversions aarch64
+name:           mali_kbase
+depends:        mtk_gpufreq_wrapper
+353 __versions records (352 imports + module_layout)
+```
+
+### What was compared, and how
+
+| Comparison | Result |
+| --- | --- |
+| Imports resolved | 352 of 352: 349 from `vmlinux`, 3 from `mtk_gpufreq_wrapper` |
+| Symbols shared with the stock module | 307 |
+| Of those, CRCs identical | **307 of 307, zero mismatches** |
+| Glue imports made by this build | 3 — `gpufreq_bringup` `fb01b4e5`, `gpufreq_commit` `83a878ce`, `gpufreq_get_shader_present` `82667f4d` — all equal to the stock module's own records |
+| `module_layout` CRC | `7c24b32d` on both |
+| vermagic flags after the release string | Identical to the stock module's `SMP preempt mod_unload modversions aarch64` |
+
+The vermagic prefix differs (`5.10.233-android12-9-00060-gbb5c47aa4fec` on the
+stock module, `5.10.276-Yozora-KernelSU-Next+` here) and that is not a defect:
+with `CONFIG_MODVERSIONS=y`, `same_magic()` skips everything before the first
+space and compares only the flags. The flags match, and the CRC of
+`module_layout` — the struct that would break silently if they did not — is the
+same value.
+
+### Why this is still not installable
+
+Two rows in `docs/abi-checklist.md` fail, and both have the same cause:
+
+- **F3**: the module is named `mali_kbase`, not `mali_kbase_mt6789`, and it
+  depends on one glue module instead of eight. Loading it would register a second
+  driver, not replace the stock one.
+- **D4**: the build uses the ARM `devicetree` platform, which takes the GPU clock
+  and regulators from DT. This device's GPU node has neither.
+
+The import lists say it most plainly. The stock module imports
+`gpufreq_power_control`, `ged_dvfs_*`, `devfreq_*`, `dma_buf_*`, `aee_rr_*` and
+no `clk_get_rate`; this build imports `clk_get_rate`, `regulator_enable`,
+`pm_runtime_*` and three `gpufreq_*` calls that come from
+`mtk_platform_common.c`. That difference is the missing `platform/mt6789`.
+
+
 
 
 
