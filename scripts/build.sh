@@ -168,7 +168,7 @@ meson setup build-vulkan mesa \
   --cross-file android-cross.txt \
   --prefix=/usr -Dbuildtype=release -Db_lto=false -Dstrip=true \
   --force-fallback-for=expat,zlib,libdrm $LIBDRM_OPTS \
-  $VK_OPTS -Dallow-fallback-for=perfetto,expat,zlib,libdrm \
+  $VK_OPTS -Dallow-fallback-for=perfetto,libdrm \
   -Dplatform-sdk-version="$API_LEVEL" $EXTRA_MESON_ARGS
 ninja -C build-vulkan
 DESTDIR="$WORK/install-vulkan" ninja -C build-vulkan install
@@ -198,7 +198,7 @@ if [ "$WITH_ZINK" = "true" ]; then
       -Dglx=disabled -Degl=enabled -Dgbm=disabled -Dgles1=disabled -Dgles2=enabled -Dopengl=true \
       -Dllvm=disabled -Dvalgrind=disabled -Dlibunwind=disabled -Dzstd=disabled \
       -Dbuild-tests=false -Dmesa-clc=system -Dprecomp-compiler=system \
-      -Dallow-fallback-for=perfetto,expat,zlib,libdrm \
+      -Dallow-fallback-for=perfetto,libdrm \
       $EXTRA_MESON_ARGS &&
     ninja -C build-zink &&
     DESTDIR="$WORK/install-zink" ninja -C build-zink install
