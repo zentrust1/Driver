@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-2.0
+#
+# MT6789 platform for the Mali Valhall r43p0 DDK.
+#
+# The top-level DDK Makefile includes this file as
+#   include $(KO_CODE_PATH)/platform/$(MALI_PLATFORM_DIR)/Kbuild
+# with MALI_PLATFORM_DIR=mt6789, and takes the LD2.0 branch when
+# platform/mt6789 exists. That branch is what names the module
+# mali_kbase_mt6789 instead of mali_kbase.
+
+curr := platform/$(MALI_PLATFORM_DIR)
+
+mali_kbase-y += $(curr)/mali_kbase_config_mt6789.o

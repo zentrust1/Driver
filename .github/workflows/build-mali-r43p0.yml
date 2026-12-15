@@ -25,7 +25,11 @@ on:
         description: "Ref kernel di zentrust1/Gki-yozora"
         default: "sublevel-276"
       enable_mtk_platform:
-        description: "Aktifkan platform MTK (butuh header glue, kemungkinan gagal)"
+        description: "Pasang platform/mt6789 asli (nama modul mali_kbase_mt6789); false = devicetree + stub untuk verifikasi ABI"
+        type: boolean
+        default: false
+      enable_mtk_dvfs:
+        description: "Aktifkan DVFS MTK (mtk_platform_dvfs + devfreq governor); hanya berlaku bila enable_mtk_platform=true"
         type: boolean
         default: false
 
@@ -130,18 +134,33 @@ jobs:
 
       - name: Patch sumber DDK untuk 5.10.276
         run: |
-          sh project/scripts/patch-r43p0-source.sh "$SRC"
+          if [ "${{ inputs.enable_mtk_platform }}" = "true" ]; then
+            sh project/scripts/patch-r43p0-source.sh "$SRC" mt6789
+          else
+            sh project/scripts/patch-r43p0-source.sh "$SRC"
+          fi
 
       - name: Build modul
         id: build
         run: |
           set +e
           if [ "${{ inputs.enable_mtk_platform }}" = "true" ]; then
-            PLATFORM_NAME=mtk_platform_common
+            PLATFORM_NAME=mt6789
+            # LD2.0, which names the module mali_kbase_mt6789, is taken only
+            # when platform/mt6789 exists AND CONFIG_MTK_GPU_VERSION is empty.
+            VERSION_DEFINE=
           else
             PLATFORM_NAME=devicetree
+            VERSION_DEFINE='CONFIG_MTK_GPU_VERSION="r43p0"'
           fi
           echo "PLATFORM_NAME=$PLATFORM_NAME" >> "$GITHUB_ENV"
+
+          DVFS_DEFINE=
+          KCFLAGS_EXTRA=
+          if [ "${{ inputs.enable_mtk_dvfs }}" = "true" ]; then
+            DVFS_DEFINE='CONFIG_MALI_MIDGARD_DVFS=y CONFIG_MALI_MTK_DVFS_POLICY=y CONFIG_MALI_MTK_DEVFREQ_GOVERNOR=y'
+            KCFLAGS_EXTRA='-DCONFIG_MALI_MIDGARD_DVFS -DCONFIG_MALI_MTK_DVFS_POLICY -DCONFIG_MALI_MTK_DEVFREQ_GOVERNOR'
+          fi
 
           # CONFIG_MTK_GPUFREQ_V2 appears twice on purpose. As a make variable it
           # only affects make-level conditionals (obj-*, ccflags-*). The C code
@@ -152,13 +171,14 @@ jobs:
           make -C kernel -k ARCH=arm64 LLVM=1 LLVM_IAS=1 \
             O="$PWD/kernel/out" M="$SRC" \
             CONFIG_MALI_MIDGARD=m \
-            CONFIG_MTK_GPU_SUPPORT=m CONFIG_MTK_GPU_VERSION='"r43p0"' \
+            CONFIG_MTK_GPU_SUPPORT=m $VERSION_DEFINE \
             CONFIG_MTK_GPUFREQ_V2=y \
+            $DVFS_DEFINE \
             CONFIG_MALI_REAL_HW=y CONFIG_MALI_NO_MALI=n \
             CONFIG_MALI_PLATFORM_NAME="\"$PLATFORM_NAME\"" \
             CONFIG_MALI_DEVFREQ=y CONFIG_PM_DEVFREQ=y CONFIG_DEVFREQ_THERMAL=y \
             MALI_PLATFORM_NAME="$PLATFORM_NAME" \
-            KCFLAGS="-Wno-error=macro-redefined -Wno-error=unused-function -DCONFIG_MTK_GPUFREQ_V2" \
+            KCFLAGS="-Wno-error=macro-redefined -Wno-error=unused-function -DCONFIG_MTK_GPUFREQ_V2 $KCFLAGS_EXTRA" \
             MTK_PLATFORM=mt6789 DEVICE_MODULES_PATH="$RUNNER_TEMP/mtk-headers" \
             modules > mali-build.log 2>&1
           echo "rc=$?" >> "$GITHUB_ENV"
@@ -227,7 +247,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: mali-${{ inputs.mali_release }}-${{ inputs.enable_mtk_platform }}
+          name: mali-${{ inputs.mali_release }}-platform-${{ inputs.enable_mtk_platform }}-dvfs${{ inputs.enable_mtk_dvfs }}
           path: |
             mali-build.log
             mali_kbase_mt6789.ko

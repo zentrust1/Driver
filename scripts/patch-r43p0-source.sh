@@ -35,11 +35,51 @@ echo "source patches applied to $SRC"
 
 # 2. platform/mt6789 does not exist in the r43p0 snapshot, but
 #    mtk_platform_common.c calls mtk_platform_pm_init()/mtk_platform_pm_term()
-#    unconditionally, so the module would link with two undefined symbols. The
-#    placeholder in ci/mtk_platform_pm_stub.c supplies those two symbols for the
-#    ABI-verification build and says in the kernel log that it is a placeholder.
-#    It does not manage GPU power; that needs a real mt6789 platform file.
+#    unconditionally, so the module would link with two undefined symbols.
+#
+#    Two modes, selected by the second argument:
+#
+#      stub (default) - install ci/mtk_platform_pm_stub.c, which only supplies
+#        those two symbols for the ABI-verification build and says in the kernel
+#        log that it is a placeholder. It does not manage GPU power.
+#
+#      mt6789 - install ci/mt6789/, the real platform file: GPU power through
+#        gpufreq_power_control()/gpufreq_power_ctrl_enable(), plus the
+#        kbase_get_platform_config() and pm_callbacks the DDK expects. This is
+#        what the DDK's LD2.0 branch needs in order to name the module
+#        mali_kbase_mt6789.
 HERE=$(cd "$(dirname "$0")" && pwd)
+MODE=${2:-stub}
+
+if [ "$MODE" = "mt6789" ]; then
+	PLATSRC="$HERE/../ci/mt6789"
+	DEST="$SRC/platform/mt6789"
+	FILES="Kbuild mali_kbase_config_mt6789.c mali_kbase_config_platform.h"
+
+	for f in $FILES; do
+		[ -f "$PLATSRC/$f" ] || {
+			echo "ERROR: missing $PLATSRC/$f" >&2
+			exit 1
+		}
+	done
+
+	mkdir -p "$DEST"
+	for f in $FILES; do
+		cp "$PLATSRC/$f" "$DEST/$f"
+	done
+
+	for f in $FILES; do
+		[ -f "$DEST/$f" ] || {
+			echo "ERROR: $DEST/$f was not installed" >&2
+			exit 1
+		}
+	done
+
+	echo "patched: installed platform/mt6789 ($FILES)"
+	echo "source patches applied to $SRC"
+	exit 0
+fi
+
 STUB="$HERE/../ci/mtk_platform_pm_stub.c"
 [ -f "$STUB" ] || { echo "ERROR: missing $STUB" >&2; exit 1; }
 
