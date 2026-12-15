@@ -78,7 +78,7 @@ python3 -m venv venv
 # shellcheck disable=SC1091
 source venv/bin/activate
 pip install -q --upgrade pip
-pip install -q "meson>=1.4" mako pyyaml ply packaging setuptools
+pip install -q "meson>=1.4" mako pyyaml ply packaging setuptools "pycparser>=2.20"
 
 # ---------------------------------------------------------------- SPIRV-Tools terbaru
 # Mesa terbaru butuh SPIRV-Tools yang lebih baru dari paket Ubuntu 24.04.
