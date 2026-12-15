@@ -158,7 +158,7 @@ jobs:
             CONFIG_MALI_PLATFORM_NAME="\"$PLATFORM_NAME\"" \
             CONFIG_MALI_DEVFREQ=y CONFIG_PM_DEVFREQ=y CONFIG_DEVFREQ_THERMAL=y \
             MALI_PLATFORM_NAME="$PLATFORM_NAME" \
-            KCFLAGS="-Wno-error=macro-redefined -DCONFIG_MTK_GPUFREQ_V2" \
+            KCFLAGS="-Wno-error=macro-redefined -Wno-error=unused-function -DCONFIG_MTK_GPUFREQ_V2" \
             MTK_PLATFORM=mt6789 DEVICE_MODULES_PATH="$RUNNER_TEMP/mtk-headers" \
             modules > mali-build.log 2>&1
           echo "rc=$?" >> "$GITHUB_ENV"

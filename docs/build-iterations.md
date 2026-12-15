@@ -153,3 +153,48 @@ declared in the v2 header; the other three (`gpufreq_hardstop_dump_slog`,
 `gpufreq_set_timestamp`, `gpufreq_check_bus_idle`) are not declared in any
 public gpufreq header, so they are wrapper-internal and irrelevant to this
 choice.
+
+## Iteration 5 — gpufreq errors gone, two dead functions
+
+Run `49631397372`, 106 objects. All five gpufreq errors disappeared, which
+confirms the `-D` diagnosis from iteration 4. Two errors left:
+
+```
+mtk_platform_common.c:266:13: error: unused function 'mtk_common_procfs_init'
+mtk_platform_common.c:291:13: error: unused function 'mtk_common_procfs_term'
+```
+
+The guards are mismatched in the vendor source:
+
+```c
+#if IS_ENABLED(CONFIG_PROC_FS)              /* definition */
+static void mtk_common_procfs_init(struct kbase_device *kbdev) { ... }
+...
+#if IS_ENABLED(CONFIG_MALI_MTK_PROC_FS)     /* call site */
+        mtk_common_procfs_init(kbdev);
+#endif
+```
+
+`CONFIG_PROC_FS` is force-defined by MTK's `Kbuild-mtk-custom-env`, so the
+functions are compiled; `CONFIG_MALI_MTK_PROC_FS` is off, so nothing calls them.
+
+Before deciding what to do, the device was asked directly whether the stock
+module enables that block. Its `PROC_ROOT` is `"mtk_mali"`, and:
+
+```sh
+ls -d /proc/mtk_mali        # does not exist
+ls -d /proc/ged /proc/gpufreqv2   # both exist
+```
+
+So the stock r32p1 module **also** leaves `CONFIG_MALI_MTK_PROC_FS` off. Turning
+it on would have added a `/proc` entry the stock driver does not create — a
+behaviour change made to silence a warning. That is the wrong trade.
+
+The real difference is `CONFIG_WERROR=y` in the device `.config`, which the
+vendor's own build of this tree did not have. Dead code behind a disabled config
+is normal; turning every dead function into a build failure is not.
+
+Fix: `-Wno-error=unused-function`, keeping the warning visible in the log. No
+`CONFIG_MALI_MTK_*` block was enabled, so the surface that calls the 45 glue
+symbols is unchanged.
+
