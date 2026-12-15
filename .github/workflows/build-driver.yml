@@ -56,7 +56,11 @@ jobs:
             bison flex glslang-tools python3 python3-venv python3-pip \
             llvm-18 llvm-18-dev clang-18 libclang-18-dev libclang-cpp18-dev \
             libclc-18-dev libllvmspirvlib-18-dev llvm-spirv-18 \
-            spirv-tools libspirv-tools-dev libzstd-dev zlib1g-dev libexpat1-dev
+            spirv-tools libzstd-dev zlib1g-dev libexpat1-dev
+          # paket opsional: lewati kalau tidak ada di Ubuntu ini
+          for p in spirv-headers libspirv-tools-dev libclc-18; do
+            sudo apt-get install -y --no-install-recommends "$p" || echo "lewati $p"
+          done
 
       - name: Build driver
         env:
