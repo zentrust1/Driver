@@ -63,4 +63,10 @@ Confirmed: this is a common GKI tree and does not contain Mali KBase or MTK plat
 Confirmed: the branch has a specific regmap ABI compatibility commit important to MT6789 vendor modules.
 Not yet available: exact successful device build artifacts and the matching MT6789H KBase platform glue.
 
+Update 2026-12-16: the r43p0 source has been added to the separate branch
+`backport-mali-r43p0-drivers` on top of this same sublevel-276 HEAD. The GKI
+tree itself is unchanged and still contains no Mali or MTK platform directory;
+the import is neither wired into the build nor backed by platform glue. See
+`docs/import-audit-r43p0-gki-branch.md`.
+
 This audit does not claim that r43p0 compiles or works on the device.

@@ -44,12 +44,19 @@ Android Vulkan application
 
 ## Repository layout
 
-- `docs/`: architecture, ABI notes, porting decisions, test plans.
+- `docs/`: architecture, ABI notes, source and import audits, porting decisions, test plans.
 - `kernel-backport/`: future KBase adaptation patches.
 - `mesa/`: PanVK integration notes and build configuration.
 - `profiles/advan-x1/`: device-specific baseline and platform notes.
-- `scripts/`: reproducible inspection and validation helpers.
+- `scripts/`: read-only inspection and validation helpers, starting with the Mali module inventory.
 
 ## Status
 
-Initial documentation scaffold only. No kernel source has been modified and no driver has been built or tested.
+Research and audit only. The r43p0 source is now stored on the
+`Gki-yozora:backport-mali-r43p0-drivers` branch, but it is not wired into the
+kernel build, has no MT6789 platform glue, and has never been compiled or
+tested. See `docs/import-audit-r43p0-gki-branch.md` for the verified findings
+and the ordered next steps.
+
+No kernel source in this repository has been modified and no driver has been
+built, loaded, or flashed.
