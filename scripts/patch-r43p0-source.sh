@@ -32,3 +32,29 @@ else
 fi
 
 echo "source patches applied to $SRC"
+
+# 2. platform/mt6789 does not exist in the r43p0 snapshot, but
+#    mtk_platform_common.c calls mtk_platform_pm_init()/mtk_platform_pm_term()
+#    unconditionally, so the module would link with two undefined symbols. The
+#    placeholder in ci/mtk_platform_pm_stub.c supplies those two symbols for the
+#    ABI-verification build and says in the kernel log that it is a placeholder.
+#    It does not manage GPU power; that needs a real mt6789 platform file.
+HERE=$(cd "$(dirname "$0")" && pwd)
+STUB="$HERE/../ci/mtk_platform_pm_stub.c"
+[ -f "$STUB" ] || { echo "ERROR: missing $STUB" >&2; exit 1; }
+
+PMDIR="$SRC/platform/mtk_platform_common"
+[ -d "$PMDIR" ] || { echo "ERROR: missing $PMDIR" >&2; exit 1; }
+
+cp "$STUB" "$PMDIR/mtk_platform_pm_stub.c"
+
+k="$PMDIR/Kbuild"
+grep -q 'mtk_platform_pm_stub.c' "$k" || \
+	printf 'mali_kbase-y += $(curr)/mtk_platform_pm_stub.c\n' >> "$k"
+grep -q 'mtk_platform_pm_stub.c' "$k" || {
+	echo "ERROR: could not register the stub in $k" >&2
+	exit 1
+}
+echo "patched: added mtk_platform_pm_stub.c to platform/mtk_platform_common"
+
+echo "source patches applied to $SRC"

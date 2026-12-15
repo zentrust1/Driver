@@ -198,3 +198,59 @@ Fix: `-Wno-error=unused-function`, keeping the warning visible in the log. No
 `CONFIG_MALI_MTK_*` block was enabled, so the surface that calls the 45 glue
 symbols is unchanged.
 
+## Iteration 6 — compilation clean, two symbols missing at link
+
+Run `49632090119`: 106 objects, **zero compiler errors**, 262 warnings (all the
+suppressed classes). `modpost` then stopped the module with exactly two:
+
+```
+ERROR: modpost: "mtk_platform_pm_term" [mali_kbase.ko] undefined!
+ERROR: modpost: "mtk_platform_pm_init" [mali_kbase.ko] undefined!
+```
+
+Both are declared in `platform/mtk_platform_common.h` and called unconditionally
+from `mtk_common_device_init()` / `mtk_common_device_term()`:
+
+```c
+if (mtk_platform_pm_init(kbdev)) { ... }     /* mpc.c:420 */
+mtk_platform_pm_term(kbdev);                 /* mpc.c:483 */
+```
+
+They are defined in `platform/mt6789/mali_kbase_config_mt6789.c`. That directory
+does not exist in r43p0, and it exists in no other DDK of this vendor tree except
+the Avalon ones (`mali-r49p1`, `mali-r54p1`, `a16w_jm`), which are a different
+architecture and cannot be dropped into a Valhall build.
+
+Two observations shaped the decision:
+
+1. In the Avalon file, `mtk_platform_pm_init()` only registers runtime-PM
+   callbacks when the device tree sets `sleep-mode-enable`, and reports
+   `"No dts property setting, default disabled"` otherwise. The GPU node on this
+   device is `/proc/device-tree/soc/mali@13000000`, and its properties are:
+   `#cooling-cells compatible ged-supply interrupt-names interrupts name
+   operating-points-v2 phandle reg` — no `sleep-mode-enable`. So the callback
+   branch is not taken on this hardware regardless of implementation.
+2. That does **not** make the driver functional. The missing file is also what
+   powers the GPU through the glue (`gpufreq_power_control`,
+   `gpufreq_power_ctrl_enable` are among the 45 imports). A placeholder can make
+   the module link; it cannot make it drive the GPU.
+
+Decision: `ci/mtk_platform_pm_stub.c` supplies the two symbols for the
+ABI-verification build. It reads the same property and prints the same message,
+and it prints an extra `dev_warn` on every init:
+
+```
+stub: MTK platform PM is a placeholder; GPU power is not managed by this module
+```
+
+so a build containing it can never be mistaken for a working driver. The patch
+script copies the file into the throwaway clone and registers it in
+`platform/mtk_platform_common/Kbuild`, failing hard if either step stops
+matching.
+
+This makes the next milestone honest: a module that links with the device's exact
+CRCs and is explicitly **not installable**. Real GPU power management needs a
+`platform/mt6789` implementation written against the r43p0 API and the 45-symbol
+contract, which is a separate gate.
+
+
