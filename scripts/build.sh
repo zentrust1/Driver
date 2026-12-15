@@ -49,7 +49,7 @@ if [ "$MERGE_UPSTREAM" = "true" ]; then
   if git -C mesa merge --no-edit FETCH_HEAD >/dev/null 2>&1; then
     UPSTREAM_NOTE="ya, merge berhasil"
   else
-    git -C mesa merge --abort || true
+    git -C mesa merge --abort 2>/dev/null || true
     git -C mesa reset -q --hard "$SRC_SHA"
     UPSTREAM_NOTE="ya, tapi konflik -> dibatalkan, build pakai sumber asli"
     warn "Merge upstream konflik, dibatalkan. Build memakai sumber tanpa merge."
@@ -71,8 +71,8 @@ HOST_PREFIX="$WORK/host-prefix"
 meson setup build-host mesa \
   --prefix="$HOST_PREFIX" \
   -Dbuildtype=release \
-  -Dmesa-clc=enable -Dinstall-mesa-clc=true \
-  -Dprecomp-compiler=enable -Dinstall-precomp-compiler=true \
+  -Dmesa-clc=enabled -Dinstall-mesa-clc=true \
+  -Dprecomp-compiler=enabled -Dinstall-precomp-compiler=true \
   -Dllvm=enabled \
   -Dgallium-drivers= -Dvulkan-drivers= -Dplatforms= \
   -Dglx=disabled -Degl=disabled -Dgbm=disabled -Dgles1=disabled -Dgles2=disabled \
