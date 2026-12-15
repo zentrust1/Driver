@@ -69,6 +69,9 @@ Two further documents carry the current evidence base:
   derived from the live module and the captured symbol table.
 - `docs/source-inventory.md` — where every source input comes from, pinned by
   repository, branch and commit, including the vendor 6.12 caveat.
+- `docs/panvk-system-wide.md` — what "system-wide PanVK" requires on this ROM:
+  the Vulkan HAL shim that must be replaced, the overlay path already proven on
+  the device, and why the KBase `.ko` cannot use the same mechanism.
 - `artifacts/kernel-abi-5.10.276-32/` — the kernel's own `Module.symvers` and
   `.config`, so symbol checks are reproducible instead of guessed.
 

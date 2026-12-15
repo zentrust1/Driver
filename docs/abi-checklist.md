@@ -59,7 +59,7 @@ against this `Module.symvers` and read the `modpost` verdict.
 | --- | --- | --- | --- | --- | --- |
 | C1 | Device UAPI version recorded | Live module `version` string from `/sys/module/<name>/version` | Version recorded from the driver that is actually running | `r32p1-01eac0 (UK version 11.38)` — the device driver is patched forward from the repository's 11.31 | **pass** |
 | C2 | Candidate UAPI version recorded | Same for the r43p0 import | Version recorded | 11.38 (`import-audit-r43p0-gki-branch.md` §1) | partial |
-| C3 | PanVK backend expectation recorded | Pinned Mesa revision's KBase header/profile | Exact UAPI the userspace backend speaks | profile claims 11.0; unverified | open |
+| C3 | PanVK backend expectation recorded | Pinned Mesa revision's KBase header/profile | Exact UAPI the userspace backend speaks | upstream `panvk-kbase-v26.3.1` = Mesa 26.3.0-devel `795ca7ff3e`, profile `g57-v9-jm` (panArch 9, JM, `mali_kbase`), tested on G57 MC2 (Lenovo TB336FU) 41/41; profile declares UAPI floor 11.0 while the device is 11.38 | partial |
 | C4 | ioctl numbers compared | Diff of `_IOC` definitions | No changed or removed ioctl used by C3 | — | open |
 | C5 | Struct layout compared | `sizeof`/`offsetof` on both headers, same compiler and ABI flags | Sizes, alignment and padding identical for used structs | — | open |
 | C6 | Enum and flag values compared | Numeric diff | No value drift for the used subset | — | open |
@@ -115,9 +115,9 @@ Makefile and cannot be built at all.
 
 | Section | State |
 | --- | --- |
-| A. Baseline identity | A1 partial, A2–A5 pass, A6 partial |
+| A. Baseline identity | A1–A5 pass, A6 partial |
 | B. Symbols and CRCs | B1, B2 pass; B3 blocked on MTK glue; B4 needs a build |
-| C. KBase UAPI | blocked on C3 |
+| C. KBase UAPI | C1, C2 pass; C3 partial; C4–C7 open |
 | D. Kernel API | D5 fails |
 | E. MTK platform | E2 fails |
 | F. Build-only | not started |

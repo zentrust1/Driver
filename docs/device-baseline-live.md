@@ -69,6 +69,60 @@ All three modules carry the same vermagic:
 5.10.233-android12-9-00060-gbb5c47aa4fec SMP preempt mod_unload modversions aarch64
 ```
 
+### The stack is mixed: kernel driver r32p1, userspace driver r38p1
+
+The device reports two different Mali releases because two different layers are
+being described, and both observations are correct:
+
+| Layer | Release | Evidence |
+| --- | --- | --- |
+| Kernel KBase (`/dev/mali0`) | `r32p1-01eac0`, UK 11.38 | `/sys/module/mali_kbase_mt6789/version` |
+| Userspace GLES/Vulkan, 64-bit | `r38p1` | `v1.r38p1` strings in `/vendor/lib64/egl/mt6789/libGLES_mali.so` (42 MB) |
+| Userspace GLES, 32-bit | `r32p1` | `r32p1` strings in `/vendor/lib/egl/mt6789/libGLES_mali.so` |
+| Stock Vulkan API level | 1.3.219 | DevCheck Hardware tab; it also reports `OpenGL ES 3.2 v1.r38p1` |
+
+This explains the otherwise surprising UK version: the r38p1 userspace needs
+KBase userspace interface 11.38, while the vendor r32p1 source in the modules
+repository only reaches 11.31. The kernel driver on this device has therefore
+been patched forward to 11.38 so the newer userspace works. A device report of
+"r38p1" is a userspace version, not a kernel driver version.
+
+Consequences for the port:
+
+- The compatibility surface that matters is **UAPI 11.38**, because that is what
+  the r38p1 userspace actually calls.
+- Replacing KBase affects both the 64-bit (r38p1) and 32-bit (r32p1) userspace
+  stacks, since both talk to `/dev/mali0`.
+- r43p0's JM header tops out at UAPI 11.38 as well, so the candidate kernel
+  driver and the installed userspace agree on the interface version. That is a
+  good sign, not proof; the per-ioctl and per-struct comparison still has to be
+  done.
+
+### How Vulkan is delivered on this device (measured)
+
+This matters because it decides what "system-wide PanVK" can even mean here.
+
+| Component | Path | Size | Evidence |
+| --- | --- | --- | --- |
+| Vulkan loader | `/system/lib64/libvulkan.so` | 274,912 | no `icd.d` or `VK_ICD_FILENAMES` strings; contains a literal `mali` fallback |
+| Vulkan HAL shim | `/vendor/lib64/hw/vulkan.mali.so` → `mt6789/vulkan.mali.so` | 10,368 | `SONAME vulkan.mali.so`, exports `mali_vk_vendor_stub`, `NEEDED libGLES_mali.so` |
+| Real Vulkan implementation | `/vendor/lib64/egl/mt6789/libGLES_mali.so` | 42,397,352 | contains `v1.r38p1` |
+| ICD JSON directory | `/vendor/etc/vulkan/icd.d/` | — | does not exist |
+
+Declared capability, from `/vendor/etc/permissions/`:
+
+- `android.hardware.vulkan.version` = `4206592` = `VK_MAKE_VERSION(1,3,0)`
+- `android.hardware.vulkan.level` = `1`
+- `android.software.vulkan.deqp.level` = `132449025` (`0x07E50301`, 2021-03-01)
+
+So the stock Vulkan driver is reached through the **legacy HAL module path**
+(`hw/vulkan.mali.so`, exporting `HMI`), not through ICD JSON. A system-wide
+Vulkan replacement therefore has to replace or wrap that HAL module; dropping an
+ICD JSON file would be ignored by this loader.
+
+GPU configuration as reported by DevCheck: Valhall, 256 kB L2, 256-bit bus,
+64 FP32 ALUs — consistent with a Mali-G57 MC2 class part.
+
 ## 3. Vermagic: resolved, the release prefix is not the gate
 
 The device reports kernel release `5.10.276-Yozora-KernelSU-Next`, while every
