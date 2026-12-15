@@ -65,6 +65,22 @@ source venv/bin/activate
 pip install -q --upgrade pip
 pip install -q "meson>=1.4" mako pyyaml ply packaging setuptools
 
+# ---------------------------------------------------------------- SPIRV-Tools terbaru
+# Mesa terbaru butuh SPIRV-Tools yang lebih baru dari paket Ubuntu 24.04.
+say "Build SPIRV-Tools dari sumber"
+SPV_PREFIX="$WORK/spirv-prefix"
+git clone -q --depth=1 https://github.com/KhronosGroup/SPIRV-Headers.git spirv-headers
+git clone -q --depth=1 https://github.com/KhronosGroup/SPIRV-Tools.git spirv-tools
+cmake -S spirv-tools -B spirv-tools/build -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$SPV_PREFIX" \
+  -DSPIRV-Headers_SOURCE_DIR="$WORK/spirv-headers" \
+  -DSPIRV_SKIP_TESTS=ON -DSPIRV_SKIP_EXECUTABLES=ON -DCMAKE_POSITION_INDEPENDENT_CODE=ON >/dev/null
+ninja -C spirv-tools/build install >/dev/null
+cmake -S spirv-headers -B spirv-headers/build -G Ninja -DCMAKE_INSTALL_PREFIX="$SPV_PREFIX" >/dev/null
+ninja -C spirv-headers/build install >/dev/null
+export PKG_CONFIG_PATH="$SPV_PREFIX/lib/pkgconfig:$SPV_PREFIX/lib64/pkgconfig:${PKG_CONFIG_PATH:-}"
+export CMAKE_PREFIX_PATH="$SPV_PREFIX:${CMAKE_PREFIX_PATH:-}"
+
 # ---------------------------------------------------------------- Host tools (mesa_clc dll)
 say "Build alat host (mesa_clc, precomp-compiler)"
 HOST_PREFIX="$WORK/host-prefix"
