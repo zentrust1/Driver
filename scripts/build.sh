@@ -82,7 +82,9 @@ export PKG_CONFIG_PATH="$SPV_PREFIX/lib/pkgconfig:$SPV_PREFIX/lib64/pkgconfig:${
 export CMAKE_PREFIX_PATH="$SPV_PREFIX:${CMAKE_PREFIX_PATH:-}"
 
 # ---------------------------------------------------------------- Host tools (mesa_clc dll)
-say "Build alat host (mesa_clc, precomp-compiler)"
+say "Build alat host (mesa_clc, precomp-compiler) dengan clang"
+# Pengecekan SPIRV-Tools di Mesa memakai flag khusus clang; GCC membuatnya gagal.
+export CC=clang-18 CXX=clang++-18
 HOST_PREFIX="$WORK/host-prefix"
 meson setup build-host mesa \
   --prefix="$HOST_PREFIX" \
