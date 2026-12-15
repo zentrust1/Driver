@@ -139,6 +139,7 @@ jobs:
           make -C kernel -k ARCH=arm64 LLVM=1 LLVM_IAS=1 \
             O="$PWD/kernel/out" M="$SRC" \
             CONFIG_MALI_MIDGARD=m \
+            CONFIG_MTK_GPU_SUPPORT=m CONFIG_MTK_GPU_VERSION='"r43p0"' \
             CONFIG_MALI_PLATFORM_NAME="\"$PLATFORM_NAME\"" \
             CONFIG_MALI_DEVFREQ=y CONFIG_PM_DEVFREQ=y CONFIG_DEVFREQ_THERMAL=y \
             MALI_PLATFORM_NAME="$PLATFORM_NAME" \
@@ -153,6 +154,13 @@ jobs:
 
           find "$SRC" -name '*.ko' -print > ko-list.txt
           cat ko-list.txt
+
+          # A build that compiles nothing looks like a success: make runs
+          # modpost over an empty object list and exits 0. Catch that here.
+          if [ ! -s ko-list.txt ] && ! grep -qE '^  CC |^  LD ' mali-build.log; then
+            echo "::error::Tidak ada objek yang dikompilasi. Makefile DDK tidak memilih obj-* (CONFIG_MTK_GPU_VERSION atau platform/\$(MTK_PLATFORM))."
+            exit 1
+          fi
 
       - name: Verifikasi modul terhadap ABI perangkat
         if: always()
