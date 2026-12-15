@@ -49,9 +49,9 @@ PMDIR="$SRC/platform/mtk_platform_common"
 cp "$STUB" "$PMDIR/mtk_platform_pm_stub.c"
 
 k="$PMDIR/Kbuild"
-grep -q 'mtk_platform_pm_stub.c' "$k" || \
-	printf 'mali_kbase-y += $(curr)/mtk_platform_pm_stub.c\n' >> "$k"
-grep -q 'mtk_platform_pm_stub.c' "$k" || {
+grep -q 'mtk_platform_pm_stub.o' "$k" || \
+	printf 'mali_kbase-y += $(curr)/mtk_platform_pm_stub.o\n' >> "$k"
+grep -q 'mtk_platform_pm_stub.o' "$k" || {
 	echo "ERROR: could not register the stub in $k" >&2
 	exit 1
 }

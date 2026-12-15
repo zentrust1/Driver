@@ -253,4 +253,66 @@ CRCs and is explicitly **not installable**. Real GPU power management needs a
 `platform/mt6789` implementation written against the r43p0 API and the 45-symbol
 contract, which is a separate gate.
 
+## Side effect worth knowing: the module name comes from the same Makefile branch
+
+```make
+ifneq ($(UNQUOTE_CONFIG_MTK_GPU_VERSION),)
+    obj-$(CONFIG_MALI_MIDGARD) += mali_kbase.o                    # LD1.0
+else ifneq ($(wildcard $(KO_CODE_PATH)/platform/$(MTK_PLATFORM)),)
+    obj-$(CONFIG_MALI_MIDGARD) += mali_kbase_$(MTK_PLATFORM).o    # LD2.0
+    mali_kbase_$(MTK_PLATFORM)-y += $(mali_kbase-y) $(mali_kbase-m)
+endif
+```
+
+The current build passes `CONFIG_MTK_GPU_VERSION` to force LD1.0, so the object
+is `mali_kbase.o` and the module name compiled into `__this_module` is
+`mali_kbase`. The stock module on the device is `mali_kbase_mt6789`.
+
+That matters for installation, not for ABI verification: loading a module named
+`mali_kbase` next to the stock `mali_kbase_mt6789` would create a second
+registration of the same driver rather than replacing it. Renaming the file is
+not enough, because the name is embedded at compile time from `KBUILD_MODNAME`.
+
+The fix is the same work as the missing platform: once `platform/mt6789/` exists,
+the `wildcard` succeeds, LD2.0 is taken, and the object becomes
+`mali_kbase_mt6789.o` — the same name as the stock module. So implementing the
+platform directory solves the power-management gap and the module-name gap in
+one step, instead of being worked around with a rename later.
+
+## Iteration 7 — the stub was registered as a source file, not an object
+
+Run `49634322383`. LTO linked, then `modpost` died with a path that does not
+exist:
+
+```
+.../platform/mtk_platform_common/.mtk_platform_pm_stub.c.cmd: No such file or directory
+make[2]: *** [../scripts/Makefile.modpost:168: .../Module.symvers] Error 1
+```
+
+The log contains no `CC` line for the stub at all, so the first thing to check is
+the registration. It said:
+
+```make
+mali_kbase-y += $(curr)/mtk_platform_pm_stub.c     # wrong
+```
+
+Kbuild object lists take objects. Every line in the vendor's own Kbuild, and
+every other line in `mali_kbase-y`, ends in `.o`:
+
+```make
+mali_kbase-y += $(curr)/mtk_platform_common.o
+```
+
+A `.c` entry is not an object, so kbuild tried to treat it as a build target
+whose name ends in `.c`; `if_changed` then derived the command file for that
+target (`.<name>.c.cmd`), and modpost stopped before producing `Module.symvers`.
+The registration must be `mtk_platform_pm_stub.o`, and the object is then built
+from the `.c` in the same directory by the ordinary rule.
+
+The patch script now writes the `.o` form. It still fails hard when the entry
+cannot be added, and the build fails hard when no `.ko` is produced, so this
+class of mistake cannot pass silently.
+
+
+
 
