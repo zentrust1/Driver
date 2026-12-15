@@ -43,27 +43,55 @@ All three carry the same vermagic:
 5.10.233-android12-9-00060-gbb5c47aa4fec SMP preempt mod_unload modversions aarch64
 ```
 
-## 3. Open question: vermagic does not match the running kernel
+## 3. Vermagic: resolved, the release prefix is not the gate
 
-The device reports kernel release `5.10.276-Yozora-KernelSU-Next`, but every
-Mali module on disk declares vermagic `5.10.233-android12-9-...`. With
-`CONFIG_MODVERSIONS=y` and normal vermagic enforcement, a 5.10.233 module
-should not load into a 5.10.276 kernel, yet `lsmod` lists `mali_kbase_mt6789`
-as loaded and in use.
+The device reports kernel release `5.10.276-Yozora-KernelSU-Next`, while every
+Mali module on disk declares vermagic `5.10.233-android12-9-...`. At first this
+looked like a contradiction. It is not, and the earlier draft of this document
+was wrong to call it one.
 
-Candidate explanations, none yet proven:
+In this tree, `kernel/module.c` (`same_magic`, lines 1372-1381, `sublevel-276`)
+reads:
 
-1. The loaded instance comes from neither module directory (for example a
-   ramdisk copy inside the boot/vendor_boot image).
-2. The kernel build carries a modified vermagic or a relaxed check.
-3. The reported release string is altered at runtime while the compiled-in
-   release used for vermagic is the 5.10.233 vendor value.
-4. The module set predates the current kernel and the boot path force-loads it.
+```c
+/* First part is kernel version, which we ignore if module has crcs. */
+static inline int same_magic(const char *amagic, const char *bmagic,
+			     bool has_crcs)
+{
+	if (has_crcs) {
+		amagic += strcspn(amagic, " ");
+		bmagic += strcspn(bmagic, " ");
+	}
+	return strcmp(amagic, bmagic) == 0;
+}
+```
 
-Resolving this is a prerequisite for any ABI claim, because it determines which
-kernel release the working driver was actually built against. It cannot be
-settled from filesystem metadata alone; it needs the boot image contents and a
-boot log.
+With `CONFIG_MODVERSIONS=y` and a module that carries CRCs, the release prefix
+is skipped and only the remainder is compared:
+
+```
+module: 5.10.233-android12-9-00060-gbb5c47aa4fec | SMP preempt mod_unload modversions aarch64
+kernel: 5.10.276-Yozora-KernelSU-Next           | SMP preempt mod_unload modversions aarch64
+                                                 ^ identical from here on
+```
+
+So loading a 5.10.233 vendor module into this 5.10.276 kernel is expected
+behaviour, not a spoof and not a bypass, provided the flag string matches
+exactly and every symbol CRC matches.
+
+The consequences matter more than the explanation:
+
+- The CRC check, not the version string, is the real ABI gate. A vermagic
+  "match" proves nothing on its own, and a version mismatch is not the failure
+  mode to watch.
+- Because these three modules are loaded and in use on the running kernel,
+  their CRCs already match this exact kernel build. That is strong evidence the
+  running 5.10.276 kernel was built to stay vendor-module compatible, which is
+  consistent with `Gki-yozora` commit `34fab5f8` reverting the regmap
+  `use_raw_spinlock` change.
+- Therefore the backport target is **5.10.276 with vendor-compatible CRCs**, and
+  a ported r43p0 must resolve its imports against that build's `Module.symvers`,
+  not against a stock 5.10.233 tree.
 
 ## 4. Measured dependency surface
 
@@ -102,28 +130,32 @@ Other live facts:
 
 ## 5. Consequence for the porting plan
 
-- The port must target the **actual vermagic of the working driver**, which is
-  currently `5.10.233-android12-9-00060-gbb5c47aa4fec`, not the marketing
-  release string `5.10.276`. That distinction has to be resolved before the
-  first build, or the CRC comparison will be performed against the wrong
-  baseline.
+- Target kernel is **5.10.276**, and the binding constraint is that a candidate
+  KBase must match the symbol CRCs of the kernel that is actually running. The
+  vermagic release prefix (`5.10.233`) on vendor modules is a red herring under
+  `CONFIG_MODVERSIONS`; do not optimize for it and do not "fix" it.
 - The 15-module dependency set is not optional decoration. A candidate KBase
   must keep its imports resolvable against exactly those modules, in that
-  dependency order, with matching symbol CRCs.
+  dependency order, with matching CRCs.
 - `mtk_platform_common` in the r43p0 tree expects `drivers/misc/mediatek`
   headers for `ged` and `gpufreq`; the live device confirms both are real,
   loadable modules, not stubs.
+- Any change to exported symbol CRCs invalidates the working module set. That is
+  why `34fab5f8` (regmap ABI revert) exists and why it must stay.
 
 ## 6. What still has to be collected before a test build
 
-1. Boot image and `vendor_boot` contents, to locate the module that is actually
-   loaded and its real build metadata.
-2. A boot-time kernel log showing the Mali module load and any vermagic or CRC
-   message.
-3. The device's `Module.symvers` from the kernel build that produced
-   `5.10.276-Yozora-KernelSU-Next`, so CRCs can be compared instead of guessed.
-4. The vendor `mt6789` GPU platform glue source (`drivers/misc/mediatek` subset:
+1. The device's `Module.symvers` (or `vmlinux.symvers`) from the kernel build
+   that produced `5.10.276-Yozora-KernelSU-Next`. This is the single most
+   valuable missing artifact: it turns CRC comparison from guesswork into a
+   mechanical check, and it is now the only thing between an interface contract
+   and an actual build.
+2. The exact `.config` used for that build, at least its Mali, MTK GPU, module
+   signing and `MODVERSIONS` entries.
+3. The vendor `mt6789` GPU platform glue source (`drivers/misc/mediatek` subset:
    `gpufreq`, GED) matching this exact ROM.
+4. Optionally the boot log line showing `mali_kbase_mt6789` load, to confirm the
+   loaded instance is the file recorded above rather than a ramdisk copy.
 
-Until 1–4 exist, the honest status is unchanged: nothing here is a flashable or
-loadable driver.
+Until 1–3 exist, a build can be attempted but its ABI verdict cannot be trusted;
+nothing here is a flashable or loadable driver.

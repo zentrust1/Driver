@@ -66,10 +66,12 @@ Two further documents carry the current evidence base:
 - `docs/abi-checklist.md` — every ABI/UAPI gate with its method, pass criterion
   and current status. No gate beyond evidence collection has passed yet.
 
-Known blocker: the Mali modules on disk declare vermagic
-`5.10.233-android12-9-00060-gbb5c47aa4fec` while the running kernel reports
-`5.10.276-Yozora-KernelSU-Next`. That contradiction must be resolved before any
-CRC comparison, because it decides which kernel is the real target.
+Known point of confusion, now resolved: the Mali modules on disk declare
+vermagic `5.10.233-android12-9-...` while the running kernel reports
+`5.10.276-Yozora-KernelSU-Next`. Under `CONFIG_MODVERSIONS` the release prefix
+is ignored and only the flag string is compared, so this is expected and not a
+bypass. The real gate is symbol CRC compatibility against the running kernel
+build. See `docs/device-baseline-live.md` §3.
 
 No kernel source in this repository has been modified and no driver has been
 built, loaded, or flashed.

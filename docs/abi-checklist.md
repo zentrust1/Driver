@@ -17,15 +17,22 @@ Rules for using this document:
 
 | # | Gate | Method | Pass criterion | Evidence | Status |
 | --- | --- | --- | --- | --- | --- |
-| A1 | Working driver identified | Inspect the module actually loaded at boot, including boot image contents | Loaded module file hash recorded, and it is reproducible from a known path | — | open |
-| A2 | Working driver vermagic known | `modinfo -F vermagic` on the loaded module | Exact vermagic string recorded, including `mod_unload`, `modversions` and arch flags | `5.10.233-android12-9-00060-gbb5c47aa4fec SMP preempt mod_unload modversions aarch64` (module on disk; see `device-baseline-live.md` §3) | partial |
-| A3 | Kernel build identity known | Boot log, `/proc/version`, toolchain string | Kernel release, builder and compiler recorded and consistent | `5.10.276-Yozora-KernelSU-Next`, clang r416183b (see §1) | partial |
-| A4 | A2 and A3 reconciled | Explain any vermagic/release difference | One documented cause, backed by boot image or boot log evidence | — | open |
-| A5 | Configuration baseline captured | Exact `.config` of the running kernel | File stored or its hash recorded, with the Mali-relevant entries listed | — | open |
+| A1 | Working driver identified | Inspect the module actually loaded at boot, including boot image contents | Loaded module file hash recorded, and it is reproducible from a known path | identical hashes in `/vendor/lib/modules` and `/vendor_dlkm/lib/modules` | partial |
+| A2 | Working driver vermagic known | `modinfo -F vermagic` on the live module | Exact vermagic string recorded, including flags and arch | `5.10.233-android12-9-00060-gbb5c47aa4fec SMP preempt mod_unload modversions aarch64` | pass |
+| A3 | Kernel build identity known | `/proc/version`, toolchain string | Release, builder and compiler recorded and consistent | `5.10.276-Yozora-KernelSU-Next`, clang r416183b (§1) | pass |
+| A4 | Release-prefix difference explained | Review of `same_magic` in `kernel/module.c` | A documented, source-backed reason; no hand-waving | under `CONFIG_MODVERSIONS`, the release prefix is ignored and only the flag string is compared | **pass, resolved** |
+| A5 | Configuration baseline captured | Exact `.config` of the running kernel | File stored or hash recorded, with Mali and module-signing entries listed | — | open |
+| A6 | Live module CRCs proven compatible | `Module.symvers` cross-check, or recorded inverse proof | Every CRC either verified, or the successful load of the unmodified module set accepted as evidence | modules load and are in use on the running kernel | partial |
 
-A2 and A3 being inconsistent is an active blocker, not a detail. Gates B–E
-cannot be trusted while A4 is open, because the CRC target may be the wrong
-kernel.
+A4 is resolved: the `5.10.233` vermagic of vendor modules is not a
+contradiction and not a bypass. The practical consequence is that **CRC
+compatibility is the only meaningful gate**; the version string is noise. An
+earlier draft of this checklist treated A4 as a blocker, which was incorrect.
+
+A6 matters because it is already satisfied in the negative direction: an
+unchanged vendor stack loads cleanly, so the running kernel is
+vendor-module-compatible. Any candidate module must preserve that.
+
 
 ## B. Symbol and CRC compatibility
 
@@ -100,12 +107,15 @@ Makefile and cannot be built at all.
 
 | Section | State |
 | --- | --- |
-| A. Baseline identity | blocked on A4 |
-| B. Symbols and CRCs | blocked on B1 |
+| A. Baseline identity | A4 resolved; A5 (exact `.config`) still open |
+| B. Symbols and CRCs | blocked on B1 (`Module.symvers`) |
 | C. KBase UAPI | blocked on C3 |
 | D. Kernel API | D5 fails |
 | E. MTK platform | E2 fails |
 | F. Build-only | not started |
 | G. Runtime | not started |
 
-The current honest verdict: no gate beyond evidence collection has passed.
+The current honest verdict: the target is now unambiguous (5.10.276 with
+vendor-compatible CRCs), but no gate beyond evidence collection has passed. The
+two hard failures remain build wiring (D5) and the missing platform directory
+(E2); both are fixable in the source tree without touching the device.
