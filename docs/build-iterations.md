@@ -106,3 +106,50 @@ symbol table: `gpufreq_bringup`, `gpufreq_commit`, `gpufreq_get_cur_freq`,
 `gpufreq_get_shader_present` are all exported by `mtk_gpufreq_wrapper`, not by a
 v1 module. The v1 branch would have produced a module that compiles and then
 fails to resolve at load.
+
+## Iteration 4 — same five errors, because the config never reached the compiler
+
+Run `49630462844`. 106 objects, `CONFIG_MTK_GPUFREQ_V2=y` passed on the `make`
+command line, and the log contains **the same five errors**.
+
+That is the lesson of this iteration, and it is worth stating precisely:
+
+```sh
+CONFIG_MTK_GPUFREQ_V2=y make ...      # a make variable, nothing more
+```
+
+A `CONFIG_*` passed on the `make` command line becomes a **make** variable. Make
+conditionals see it:
+
+```make
+obj-$(CONFIG_MALI_MIDGARD) += mali_kbase.o          # works
+ccflags-$(CONFIG_DEBUG_FS) += -DCONFIG_DEBUG_FS     # works
+ifneq ($(CONFIG_MALI_REAL_HW),y)                    # works
+```
+
+C code does not. `#if defined(CONFIG_MTK_GPUFREQ_V2)` is resolved by the
+preprocessor from `include/generated/autoconf.h`, which is generated from the
+kernel `.config` — and this device's `.config` contains **no** `CONFIG_MTK_GPU*`
+or `CONFIG_MALI*` option at all, because the MTK glue is built outside the
+kernel tree. So the macro stayed undefined and the DDK compiled the v1 branch
+again.
+
+This also explains why the earlier fixes appeared to work and this one did not:
+`CONFIG_MALI_MIDGARD`, `CONFIG_MALI_REAL_HW` and `CONFIG_MALI_PLATFORM_NAME` are
+only ever read by make-level conditionals, so passing them on the command line
+was sufficient. `CONFIG_MTK_GPUFREQ_V2` is read by the C preprocessor, so it is
+not.
+
+Vendor precedent: MTK's own `Kbuild-mtk-custom-env` does exactly this for the
+macros it needs in C, e.g. `ccflags-y += -DCONFIG_MALI_MTK_COMMON` and
+`ccflags-$(CONFIG_DEBUG_FS) += -DCONFIG_DEBUG_FS`. The value is now defined twice
+in CI — once as a make variable, once as `-D` — which covers both readers.
+
+Which generation is correct is not a guess: the stock module imports
+`gpufreq_bringup`, `gpufreq_commit` and `gpufreq_get_shader_present`, which are
+declared in `v2/include/gpufreq_v2.h` and absent from
+`v2_legacy/include/gpufreq_v2_legacy.h`. Of the 15 `gpufreq_*` imports, 12 are
+declared in the v2 header; the other three (`gpufreq_hardstop_dump_slog`,
+`gpufreq_set_timestamp`, `gpufreq_check_bus_idle`) are not declared in any
+public gpufreq header, so they are wrapper-internal and irrelevant to this
+choice.

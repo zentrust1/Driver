@@ -143,6 +143,12 @@ jobs:
           fi
           echo "PLATFORM_NAME=$PLATFORM_NAME" >> "$GITHUB_ENV"
 
+          # CONFIG_MTK_GPUFREQ_V2 appears twice on purpose. As a make variable it
+          # only affects make-level conditionals (obj-*, ccflags-*). The C code
+          # tests it with #if defined(), which is fed by include/generated/
+          # autoconf.h — and the device .config has no MTK GPU options at all,
+          # because the glue is built out of tree. So the preprocessor define has
+          # to be passed explicitly too.
           make -C kernel -k ARCH=arm64 LLVM=1 LLVM_IAS=1 \
             O="$PWD/kernel/out" M="$SRC" \
             CONFIG_MALI_MIDGARD=m \
@@ -152,7 +158,7 @@ jobs:
             CONFIG_MALI_PLATFORM_NAME="\"$PLATFORM_NAME\"" \
             CONFIG_MALI_DEVFREQ=y CONFIG_PM_DEVFREQ=y CONFIG_DEVFREQ_THERMAL=y \
             MALI_PLATFORM_NAME="$PLATFORM_NAME" \
-            KCFLAGS="-Wno-error=macro-redefined" \
+            KCFLAGS="-Wno-error=macro-redefined -DCONFIG_MTK_GPUFREQ_V2" \
             MTK_PLATFORM=mt6789 DEVICE_MODULES_PATH="$RUNNER_TEMP/mtk-headers" \
             modules > mali-build.log 2>&1
           echo "rc=$?" >> "$GITHUB_ENV"
