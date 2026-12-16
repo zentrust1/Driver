@@ -43,7 +43,7 @@ try=0
 while [ $try -lt 8 ]; do
 	try=$((try+1))
 	make -C "$KSRC" -k ARCH=arm64 LLVM=1 LLVM_IAS=1 O="$KOUT" M="$WORK/p" \
-		KCFLAGS="-Wno-error" modules > build.log 2>&1
+		KBUILD_MODPOST_WARN=1 KCFLAGS="-Wno-error" modules > build.log 2>&1
 	[ -f Module.symvers ] && break
 	# one broken probe stops modpost for all: drop it, record it, retry
 	bad=$(grep -oE 'probe_[0-9]+\.o\] Error' build.log | sed 's/\.o.*//' | sort -u)
