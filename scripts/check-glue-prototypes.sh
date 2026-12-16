@@ -15,7 +15,7 @@
 # Usage: check-glue-prototypes.sh <kernel-src> <kernel-out> <glue-owners.tsv> <workdir> <header-root>... 
 # Result lines: MATCH / DIFF / NODECL / NOCOMPILE <symbol> ...
 set -u
-KSRC=$1; KOUT=$2; OWNERS=$3; WORK=$4; shift 4
+KSRC=$(cd "$1" && pwd); KOUT=$(cd "$2" && pwd); OWNERS=$(cd "$(dirname "$3")" && pwd)/$(basename "$3"); WORK=$4; shift 4
 mkdir -p "$WORK"; WORK=$(cd "$WORK" && pwd); rm -rf "$WORK/p"; mkdir "$WORK/p"
 cd "$WORK/p"
 : > Kbuild; : > map.tsv
