@@ -308,6 +308,20 @@ jobs:
             cut -f2 built-crcs.tsv | grep -E '^(clk_|regulator_|pm_runtime_|__pm_runtime_|thermal_zone_)' | sort -u || true
           } 2>&1 | tee report.txt
 
+      - name: Prototipe header vs CRC perangkat (genksyms)
+        continue-on-error: true
+        run: |
+          # CRC glue dari modpost berasal dari Module.symvers perangkat, jadi hanya
+          # membuktikan nama simbol ada. Di sini CRC dihitung ulang dari deklarasi
+          # header 6.12 dengan genksyms kernel dan dibandingkan dengan CRC modul stok.
+          sh project/scripts/check-glue-prototypes.sh \
+            "$PWD/kernel" "$PWD/kernel/out" \
+            project/artifacts/kernel-abi-5.10.276-32/glue-owners.tsv \
+            "$RUNNER_TEMP/proto" \
+            "$RUNNER_TEMP/mtk-headers" "$SRC/.." "$SRC" 2>&1 | tee proto-report.txt
+          echo "== 20 baris terakhir build probe =="
+          tail -20 "$RUNNER_TEMP/proto/p/build.log" || true
+
       - name: Unggah artefak
         if: always()
         uses: actions/upload-artifact@v4
