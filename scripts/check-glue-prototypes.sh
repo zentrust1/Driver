@@ -41,6 +41,8 @@ for root in "$@"; do for d in $(find "$root" -type d -name include 2>/dev/null |
 echo "ccflags-y += $INC" >> Kbuild
 make -C "$KSRC" -k ARCH=arm64 LLVM=1 LLVM_IAS=1 O="$KOUT" M="$WORK/p" \
 	KCFLAGS="-Wno-error" modules > build.log 2>&1
+echo "== galat kompilasi probe =="; grep -E "error:|\*\*\*|No such file|undefined" build.log | sed -E "s#$WORK/p/##" | sort | uniq -c | sort -rn | head -40
+ls Module.symvers 2>&1; wc -l Module.symvers map.tsv 2>&1
 awk -F'\t' '
 	FILENAME ~ /Module.symvers/ { c=$1; sub(/^0x0*/,"",c); got[$2]=c; next }
 	{ m=$1; s=$2; want=$3; sub(/^0x0*/,"",want);
