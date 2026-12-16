@@ -24,7 +24,7 @@ grep -v '^#' "$OWNERS" | while IFS="$(printf '\t')" read -r sym crc owner; do
 	[ -n "$sym" ] || continue
 	hdr=""
 	for root in "$@"; do
-		hdr=$(grep -rlE --include='*.h' "(^|[^A-Za-z0-9_])$sym[[:space:]]*(\\(|\\)[[:space:]]*\\()|\\(\\*[[:space:]]*$sym[[:space:]]*\\)" "$root" 2>/dev/null | head -1)
+		hdr=$(grep -rlE --include='*.h' "(^|[^A-Za-z0-9_])$sym[[:space:]]*(\\(|\\)[[:space:]]*\\()|\\(\\*[[:space:]]*$sym[[:space:]]*\\)" "$root" 2>/dev/null | grep -v -E '/v1/|/mt6[0-9]{3}/' | sort | head -1)
 		[ -n "$hdr" ] && break
 	done
 	if [ -z "$hdr" ]; then echo "NODECL	$sym	$owner" >> result.tsv; continue; fi
@@ -39,8 +39,22 @@ for d in $(cut -f5 map.tsv | xargs -n1 dirname | sort -u); do INC="$INC -I$d -I$
 for root in "$@"; do INC="$INC -I$root/include"; done
 for root in "$@"; do for d in $(find "$root" -type d -name include 2>/dev/null | head -80); do INC="$INC -I$d"; done; done
 echo "ccflags-y += $INC" >> Kbuild
-make -C "$KSRC" -k ARCH=arm64 LLVM=1 LLVM_IAS=1 O="$KOUT" M="$WORK/p" \
-	KCFLAGS="-Wno-error" modules > build.log 2>&1
+try=0
+while [ $try -lt 8 ]; do
+	try=$((try+1))
+	make -C "$KSRC" -k ARCH=arm64 LLVM=1 LLVM_IAS=1 O="$KOUT" M="$WORK/p" \
+		KCFLAGS="-Wno-error" modules > build.log 2>&1
+	[ -f Module.symvers ] && break
+	# one broken probe stops modpost for all: drop it, record it, retry
+	bad=$(grep -oE 'probe_[0-9]+\.o\] Error' build.log | sed 's/\.o.*//' | sort -u)
+	[ -n "$bad" ] || break
+	for b in $bad; do
+		awk -F'\t' -v m="$b" '$1==m{print "NOCOMPILE\t" $2 "\t" $4 "\t" $5}' map.tsv >> result.tsv
+		grep -v -w "$b" map.tsv > map.new; mv map.new map.tsv
+		sed -i "/obj-m += $b.o/d" Kbuild
+		echo "-- probe $b gagal kompilasi:"; grep -E "error:" build.log | head -3 | sed -E "s#$WORK/p/##"
+	done
+done
 echo "== galat kompilasi probe =="; grep -E "error:|\*\*\*|No such file|undefined" build.log | sed -E "s#$WORK/p/##" | sort | uniq -c | sort -rn | head -40
 ls Module.symvers 2>&1; wc -l Module.symvers map.tsv 2>&1
 awk -F'\t' '
