@@ -35,11 +35,10 @@ jobs:
             -Dvulkan-drivers= -Dtools=panfrost -Dprecomp-compiler=enabled \
             -Dllvm=enabled -Dmesa-clc=enabled -Dglx=disabled -Degl=disabled \
             -Dopengl=false -Dstatic-libclc=all -Dpanfrost-rust=false
-          ninja -C host src/compiler/clc/mesa_clc src/compiler/spirv/vtn_bindgen2 \
-            src/panfrost/clc/panfrost_compile
+          ninja -C host
           mkdir -p "$RUNNER_TEMP/tools"
-          cp host/src/compiler/clc/mesa_clc host/src/compiler/spirv/vtn_bindgen2 \
-            host/src/panfrost/clc/panfrost_compile "$RUNNER_TEMP/tools/"
+          find host -type f -executable \( -name mesa_clc -o -name vtn_bindgen2 -o -name panfrost_compile \) \
+            -exec cp -v {} "$RUNNER_TEMP/tools/" \;
 
       - name: Build untuk Android arm64
         working-directory: mesa
