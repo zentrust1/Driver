@@ -1,4 +1,4 @@
-name: Cek compile panfrost G57
+name: Build panfrost.ko (Advan X1)
 
 on:
   push:
@@ -10,7 +10,8 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -20,28 +21,41 @@ jobs:
           ref: sublevel-276
           path: kernel
 
-      - name: Pasang alat build
+      - name: Toolchain yang sama dengan kernel HP
         run: |
+          git clone --depth 1 https://github.com/LineageOS/android_prebuilts_clang_kernel_linux-x86_clang-r416183b.git "$RUNNER_TEMP/clang"
+          echo "$RUNNER_TEMP/clang/bin" >> "$GITHUB_PATH"
           sudo apt-get update
-          sudo apt-get install -y clang lld llvm flex bison bc libssl-dev libelf-dev
+          sudo apt-get install -y bc bison flex libssl-dev libelf-dev
 
       - name: Terapkan patch
         working-directory: kernel
         run: git apply -v ../patches/*.patch
 
-      - name: Compile panfrost
+      - name: Build modul
         working-directory: kernel
         run: |
-          M="make ARCH=arm64 LLVM=1 CROSS_COMPILE=aarch64-linux-gnu- -j$(nproc)"
-          $M gki_defconfig
-          ./scripts/config --module DRM_PANFROST --disable LTO_CLANG_FULL --disable LTO_CLANG_THIN --enable LTO_NONE
+          set -eu
+          mkdir out
+          cp ../abi/config out/.config
+          M="make ARCH=arm64 LLVM=1 LLVM_IAS=1 O=$PWD/out -j$(nproc)"
+          ./scripts/config --file out/.config --module DRM_PANFROST
           $M olddefconfig
-          grep CONFIG_DRM_PANFROST=m .config
+          grep -E '^CONFIG_DRM_(PANFROST|SCHED)=' out/.config
           $M modules_prepare
-          $M $(ls drivers/gpu/drm/panfrost/*.c | sed 's/c$/o/')
-          ls -l drivers/gpu/drm/panfrost/*.o
+          cp ../abi/Module.symvers out/Module.symvers
+          printf '0xc615ea7e\tgpufreq_power_control\tmtk_gpufreq_wrapper\tEXPORT_SYMBOL\t\n' >> out/Module.symvers
+          $M M=$PWD/drivers/gpu/drm/scheduler CONFIG_DRM_SCHED=m modules
+          $M M=$PWD/drivers/gpu/drm/panfrost CONFIG_DRM_PANFROST=m \
+            KBUILD_EXTRA_SYMBOLS=$PWD/drivers/gpu/drm/scheduler/Module.symvers modules
+
+      - name: Periksa hasil
+        run: |
+          mkdir hasil
+          cp kernel/drivers/gpu/drm/scheduler/gpu-sched.ko kernel/drivers/gpu/drm/panfrost/panfrost.ko hasil/
+          for f in hasil/*.ko; do llvm-strip --strip-debug "$f"; echo "== $f"; modinfo "$f" | grep -E '^(vermagic|depends|alias)'; done
 
       - uses: actions/upload-artifact@v4
         with:
-          name: panfrost-objek
-          path: kernel/drivers/gpu/drm/panfrost/*.o
+          name: panfrost-modul
+          path: hasil/*.ko
