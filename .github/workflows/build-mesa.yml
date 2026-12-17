@@ -3,11 +3,12 @@ name: Build Mesa Panfrost GLES (percobaan)
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/build-mesa.yml', 'tes/**']
+    paths: ['.github/workflows/build-mesa.yml', 'tes/**', 'modul/**']
   workflow_dispatch:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   build:
@@ -89,6 +90,50 @@ jobs:
           "$T/llvm-strip" --strip-debug ../hasil/*
           ls -l ../hasil
           for f in ../hasil/*; do echo "== $f"; "$T/llvm-readelf" -d "$f" | grep -E 'NEEDED|SONAME' || true; done
+
+      - name: Build 32-bit (armeabi-v7a)
+        working-directory: mesa
+        run: |
+          export PATH="$RUNNER_TEMP/hostroot/bin:$PATH"
+          T="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          sed -e 's/aarch64-linux-android34-clang/armv7a-linux-androideabi34-clang/g' \
+              -e "s/cpu_family = 'aarch64'/cpu_family = 'arm'/" -e "s/cpu = 'armv8'/cpu = 'armv7a'/" cross.ini > cross32.ini
+          meson setup build32 --cross-file cross32.ini -Dbuildtype=release \
+            -Dplatforms=android -Dandroid-stub=true -Dplatform-sdk-version=34 \
+            -Dpanfrost-kmds=panfrost,panthor -Dpanfrost-rust=false -Dllvm=disabled \
+            -Dmesa-clc=system -Dprecomp-compiler=system \
+            -Dvulkan-drivers= -Dgallium-drivers=panfrost \
+            -Degl=enabled -Dgles1=enabled -Dgles2=enabled \
+            -Degl-lib-suffix=_mesa -Dgles-lib-suffix=_mesa \
+            -Dglx=disabled -Dgbm=disabled -Dopengl=false -Dglvnd=disabled \
+            -Dzstd=disabled -Dvideo-codecs= --force-fallback-for=libdrm -Dallow-fallback-for=libdrm
+          ninja -C build32
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: panfrost-modul
+          run-id: 49962715264
+          github-token: ${{ github.token }}
+          path: ko
+
+      - name: Susun modul KernelSU
+        run: |
+          T="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          mkdir -p paket/lib64 paket/lib paket/ko
+          cp proyek/modul/module.prop proyek/modul/post-fs-data.sh paket/
+          touch paket/skip_mount
+          cp ko/*.ko paket/ko/
+          for n in libEGL_mesa libGLESv1_CM_mesa libGLESv2_mesa libgallium_dri libdrm; do
+            cp -L "$(find mesa/build -name $n.so | head -1)" paket/lib64/
+            cp -L "$(find mesa/build32 -name $n.so | head -1)" paket/lib/
+          done
+          "$T/llvm-strip" --strip-debug paket/lib64/*.so paket/lib/*.so
+          ls -l paket/lib64 paket/lib paket/ko
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: modul-panfrost-tes
+          path: paket/*
 
       - uses: actions/upload-artifact@v4
         with:
