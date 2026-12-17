@@ -63,8 +63,8 @@ jobs:
           extern "C" {
           int32_t ANativeWindow_getWidth(ANativeWindow *w) { return 0; }
           int32_t ANativeWindow_getHeight(ANativeWindow *w) { return 0; }
-          int ANativeWindow_setBuffersDimensions(ANativeWindow *w, int x, int y) { return 0; }
-          int ANativeWindow_setBuffersTransform(ANativeWindow *w, int t) { return 0; }
+          int ANativeWindow_setBuffersDimensions(ANativeWindow *w, uint32_t x, uint32_t y) { return 0; }
+          int32_t ANativeWindow_setBuffersTransform(ANativeWindow *w, int32_t t) { return 0; }
           }
           CPP
           meson setup build --cross-file cross.ini -Dbuildtype=release \
