@@ -80,7 +80,7 @@ jobs:
             -Degl=enabled -Dgles1=enabled -Dgles2=enabled \
             -Degl-lib-suffix=_mesa -Dgles-lib-suffix=_mesa \
             -Dglx=disabled -Dgbm=disabled -Dopengl=false -Dglvnd=disabled \
-            -Dzstd=disabled -Dvideo-codecs= --force-fallback-for=libdrm -Dallow-fallback-for=libdrm -Dlibdrm:default_library=static -Dzlib=disabled
+            -Dzstd=disabled -Dvideo-codecs= --force-fallback-for=libdrm -Dallow-fallback-for=libdrm -Dlibdrm:default_library=static -Dzlib=disabled -Dshader-cache=disabled
           ninja -C build
           mkdir ../hasil
           find build -name 'lib*_mesa.so' -o -name 'libgallium_dri.so' | xargs -I{} cp {} ../hasil/
@@ -106,7 +106,7 @@ jobs:
             -Degl=enabled -Dgles1=enabled -Dgles2=enabled \
             -Degl-lib-suffix=_mesa -Dgles-lib-suffix=_mesa \
             -Dglx=disabled -Dgbm=disabled -Dopengl=false -Dglvnd=disabled \
-            -Dzstd=disabled -Dvideo-codecs= --force-fallback-for=libdrm -Dallow-fallback-for=libdrm -Dlibdrm:default_library=static -Dzlib=disabled
+            -Dzstd=disabled -Dvideo-codecs= --force-fallback-for=libdrm -Dallow-fallback-for=libdrm -Dlibdrm:default_library=static -Dzlib=disabled -Dshader-cache=disabled
           ninja -C build32
 
       - uses: actions/download-artifact@v4
