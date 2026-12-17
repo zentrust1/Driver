@@ -1,0 +1,79 @@
+name: Build Mesa Panfrost GLES (percobaan)
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/build-mesa.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Source Mesa
+        run: |
+          git init -q mesa && cd mesa
+          git fetch -q --depth 1 https://github.com/riza220201/mesa-mobile f16847fbe77dd1ccf7dfb9c696d50b6d2c91a0c8
+          git checkout -q FETCH_HEAD
+
+      - name: Dependensi
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bison flex ninja-build pkg-config glslang-tools spirv-tools \
+            llvm-18-dev libclang-18-dev libclang-cpp18-dev libclc-18 libclc-18-dev \
+            libllvmspirvlib-18-dev spirv-tools libdrm-dev libexpat1-dev zlib1g-dev
+          pip install --break-system-packages meson mako pyyaml packaging
+
+      - name: Alat host (mesa_clc, panfrost_compile)
+        working-directory: mesa
+        run: |
+          meson setup host -Dbuildtype=release -Dplatforms= -Dgallium-drivers= \
+            -Dvulkan-drivers= -Dtools=panfrost -Dprecomp-compiler=enabled \
+            -Dllvm=enabled -Dmesa-clc=enabled -Dglx=disabled -Degl=disabled \
+            -Dopengl=false -Dstatic-libclc=all
+          ninja -C host src/compiler/clc/mesa_clc src/compiler/spirv/vtn_bindgen2 \
+            src/panfrost/clc/panfrost_compile
+          mkdir -p "$RUNNER_TEMP/tools"
+          cp host/src/compiler/clc/mesa_clc host/src/compiler/spirv/vtn_bindgen2 \
+            host/src/panfrost/clc/panfrost_compile "$RUNNER_TEMP/tools/"
+
+      - name: Build untuk Android arm64
+        working-directory: mesa
+        run: |
+          export PATH="$RUNNER_TEMP/tools:$PATH"
+          T="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          cat > cross.ini <<INI
+          [binaries]
+          c = '$T/aarch64-linux-android34-clang'
+          cpp = ['$T/aarch64-linux-android34-clang++', '-static-libstdc++']
+          ar = '$T/llvm-ar'
+          strip = '$T/llvm-strip'
+          pkg-config = ['env', 'PKG_CONFIG_LIBDIR=/nonexistent', 'pkg-config']
+          [host_machine]
+          system = 'android'
+          cpu_family = 'aarch64'
+          cpu = 'armv8'
+          endian = 'little'
+          INI
+          meson setup build --cross-file cross.ini -Dbuildtype=release \
+            -Dplatforms=android -Dandroid-stub=true -Dplatform-sdk-version=34 \
+            -Dpanfrost-kmds=panfrost -Dpanfrost-rust=false -Dllvm=disabled \
+            -Dmesa-clc=system -Dprecomp-compiler=system \
+            -Dvulkan-drivers= -Dgallium-drivers=panfrost \
+            -Degl=enabled -Dgles1=enabled -Dgles2=enabled \
+            -Degl-lib-suffix=_mesa -Dgles-lib-suffix=_mesa \
+            -Dglx=disabled -Dgbm=disabled -Dopengl=false -Dglvnd=disabled \
+            -Dzstd=disabled -Dvideo-codecs= --force-fallback-for=libdrm
+          ninja -C build
+          mkdir ../hasil
+          find build -name 'lib*_mesa.so' -o -name 'libgallium_dri.so' | xargs -I{} cp {} ../hasil/
+          ls -l ../hasil
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mesa-panfrost-gles
+          path: hasil/*
