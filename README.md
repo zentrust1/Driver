@@ -11,9 +11,9 @@ Isi lama repo ada di branch `backup/sebelum-reset-2026-12-17`.
 2. [x] Glue MediaTek (listrik GPU lewat gpufreq, device tree tidak diubah): probe berhasil di HP
 3. [x] Build Mesa Panfrost GLES 32 & 64-bit. Tes render dan buffer lolos di HP
 4. [x] Tes boot dengan Android memakai Panfrost (modul 1.1): layar normal, SurfaceFlinger memakai Mesa
-5. [ ] Vulkan disembunyikan supaya aplikasi memakai OpenGL ES
+5. [ ] Vulkan (PanVK v9) di atas panfrost: sudah lolos build (`vulkan/`), belum diuji di HP
 6. [ ] Uji performa game, lalu versi permanen
-- Vulkan (PanVK) tidak ada: belum ada dukungan Mali-G57 di atas driver kernel Panfrost.
+- Vulkan belum terpasang di modul; lihat tahap 5.
 
 ## Modul tes (`modul/`)
 Dirakit oleh workflow **Build Mesa Panfrost GLES**, artifact `modul-panfrost-tes`.
