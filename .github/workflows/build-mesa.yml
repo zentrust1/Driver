@@ -31,19 +31,17 @@ jobs:
       - name: Alat host (mesa_clc, panfrost_compile)
         working-directory: mesa
         run: |
-          meson setup host -Dbuildtype=release -Dplatforms= -Dgallium-drivers= \
+          meson setup host --prefix="$RUNNER_TEMP/hostroot" -Dbuildtype=release -Dinstall-mesa-clc=true -Dinstall-precomp-compiler=true -Dplatforms= -Dgallium-drivers= \
             -Dvulkan-drivers= -Dtools=panfrost -Dprecomp-compiler=enabled \
             -Dllvm=enabled -Dmesa-clc=enabled -Dglx=disabled -Degl=disabled \
             -Dopengl=false -Dstatic-libclc=all -Dpanfrost-rust=false
-          ninja -C host
-          mkdir -p "$RUNNER_TEMP/tools"
-          find host -type f -executable \( -name mesa_clc -o -name vtn_bindgen2 -o -name panfrost_compile \) \
-            -exec cp -v {} "$RUNNER_TEMP/tools/" \;
+          meson install -C host
 
       - name: Build untuk Android arm64
         working-directory: mesa
         run: |
-          export PATH="$RUNNER_TEMP/tools:$PATH"
+          export PATH="$RUNNER_TEMP/hostroot/bin:$PATH"
+          which mesa_clc panfrost_compile
           T="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
           cat > cross.ini <<INI
           [binaries]
