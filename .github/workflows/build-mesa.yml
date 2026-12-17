@@ -34,7 +34,7 @@ jobs:
           meson setup host -Dbuildtype=release -Dplatforms= -Dgallium-drivers= \
             -Dvulkan-drivers= -Dtools=panfrost -Dprecomp-compiler=enabled \
             -Dllvm=enabled -Dmesa-clc=enabled -Dglx=disabled -Degl=disabled \
-            -Dopengl=false -Dstatic-libclc=all
+            -Dopengl=false -Dstatic-libclc=all -Dpanfrost-rust=false
           ninja -C host src/compiler/clc/mesa_clc src/compiler/spirv/vtn_bindgen2 \
             src/panfrost/clc/panfrost_compile
           mkdir -p "$RUNNER_TEMP/tools"
