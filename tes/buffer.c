@@ -45,7 +45,11 @@ int main(void)
    if (x == EGL_NO_CONTEXT) GAGAL("context");
    if (!eglMakeCurrent(d, EGL_NO_SURFACE, EGL_NO_SURFACE, x)) GAGAL("makeCurrent");
 
-   F(EGLClientBuffer, eglGetNativeClientBufferANDROID, (const struct AHardwareBuffer *))
+   /* Mesa tidak punya fungsi ini; di Android ia ada di libEGL.so sistem */
+   void *sistem = dlopen("libEGL.so", RTLD_NOW | RTLD_LOCAL);
+   EGLClientBuffer (*eglGetNativeClientBufferANDROID)(const struct AHardwareBuffer *) =
+      sistem ? (EGLClientBuffer (*)(const struct AHardwareBuffer *))dlsym(sistem, "eglGetNativeClientBufferANDROID") : NULL;
+   if (!eglGetNativeClientBufferANDROID) { printf("GAGAL: libEGL sistem: %s\n", dlerror()); return 1; }
    F(EGLImageKHR, eglCreateImageKHR, (EGLDisplay, EGLContext, EGLenum, EGLClientBuffer, const EGLint *))
    F(void, glEGLImageTargetTexture2DOES, (GLenum, GLeglImageOES))
    F(const GLubyte *, glGetString, (GLenum))
