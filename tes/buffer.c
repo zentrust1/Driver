@@ -66,6 +66,7 @@ int main(void)
    F(void, glEnable, (GLenum))
    F(void, glScissor, (GLint, GLint, GLsizei, GLsizei))
    F(void, glFinish, (void))
+   F(void, glReadPixels, (GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void *))
    printf("RENDERER: %s\n", glGetString(GL_RENDERER));
 
    const struct { const char *nama; uint64_t usage; } kasus[] = {
@@ -97,9 +98,16 @@ int main(void)
       glEnable(GL_SCISSOR_TEST); glScissor(100, 50, 300, 100);
       glClearColor(0, 1, 0, 1); glClear(GL_COLOR_BUFFER_BIT);
       glFinish();
+      unsigned char g1[4];
+      glReadPixels(5, 5, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, g1);
+      printf("dibaca GPU  latar : %d %d %d %d\n", g1[0], g1[1], g1[2], g1[3]);
       unsigned char *p = NULL;
       if (AHardwareBuffer_lock(b, AHARDWAREBUFFER_USAGE_CPU_READ_RARELY, -1, NULL, (void **)&p)) {
          printf("GAGAL: lock CPU\n"); gagal++; continue; }
+      const unsigned char *a1 = p + ((long)5 * ds.stride + 5) * 4;
+      const unsigned char *a2 = p + ((long)100 * ds.stride + 200) * 4;
+      printf("dibaca CPU  latar : %d %d %d %d\n", a1[0], a1[1], a1[2], a1[3]);
+      printf("dibaca CPU  kotak : %d %d %d %d\n", a2[0], a2[1], a2[2], a2[3]);
       long salah = 0;
       for (int y = 0; y < 256; y++)
          for (int xx = 0; xx < 720; xx++) {
