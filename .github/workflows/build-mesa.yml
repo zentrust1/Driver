@@ -52,6 +52,9 @@ jobs:
           ar = '$T/llvm-ar'
           strip = '$T/llvm-strip'
           pkg-config = ['env', 'PKG_CONFIG_LIBDIR=/nonexistent', 'pkg-config']
+          [built-in options]
+          c_link_args = ['-lnativewindow']
+          cpp_link_args = ['-lnativewindow']
           [host_machine]
           system = 'android'
           cpu_family = 'aarch64'
