@@ -38,7 +38,7 @@ jobs:
           set -eu
           mkdir out
           cp ../abi/config out/.config
-          M="make ARCH=arm64 LLVM=1 LLVM_IAS=1 O=$PWD/out -j$(nproc)"
+          M="make ARCH=arm64 LLVM=1 LLVM_IAS=1 LOCALVERSION= O=$PWD/out -j$(nproc)"
           ./scripts/config --file out/.config --module DRM_PANFROST
           $M olddefconfig
           grep -E '^CONFIG_DRM_(PANFROST|SCHED)=' out/.config
