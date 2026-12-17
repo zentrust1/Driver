@@ -1,0 +1,47 @@
+name: Cek compile panfrost G57
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          repository: zentrust1/Gki-yozora
+          ref: sublevel-276
+          path: kernel
+
+      - name: Pasang alat build
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld llvm flex bison bc libssl-dev libelf-dev
+
+      - name: Terapkan patch
+        working-directory: kernel
+        run: git apply -v ../patches/*.patch
+
+      - name: Compile panfrost
+        working-directory: kernel
+        run: |
+          M="make ARCH=arm64 LLVM=1 CROSS_COMPILE=aarch64-linux-gnu- -j$(nproc)"
+          $M gki_defconfig
+          ./scripts/config --module DRM_PANFROST --disable LTO_CLANG_FULL --disable LTO_CLANG_THIN --enable LTO_NONE
+          $M olddefconfig
+          grep CONFIG_DRM_PANFROST=m .config
+          $M modules_prepare
+          $M drivers/gpu/drm/panfrost/
+          ls -l drivers/gpu/drm/panfrost/*.o
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: panfrost-objek
+          path: kernel/drivers/gpu/drm/panfrost/*.o

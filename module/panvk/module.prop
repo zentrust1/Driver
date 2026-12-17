@@ -1,6 +1,0 @@
-id=advan_panvk
-name=PanVK Vulkan (Mesa 26.3.0-devel) for Advan X1
-version=v26.3.1-795ca7ff
-versionCode=260301
-author=Mesa PanVK via zenithblue-oss/panvk-kbase-android; packaging by zentrust1/Driver
-description=Replaces only the Vulkan HAL (hw/mt6789/vulkan.mali.so) with Mesa PanVK. Kernel driver and GLES untouched. Disable the module to revert.

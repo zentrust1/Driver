@@ -1,0 +1,99 @@
+diff --git a/drivers/gpu/drm/panfrost/panfrost_drv.c b/drivers/gpu/drm/panfrost/panfrost_drv.c
+index f6bfeca52..3c7b53541 100644
+--- a/drivers/gpu/drm/panfrost/panfrost_drv.c
++++ b/drivers/gpu/drm/panfrost/panfrost_drv.c
+@@ -660,6 +660,7 @@ static const struct of_device_id dt_match[] = {
+ 	{ .compatible = "arm,mali-t860", .data = &default_data, },
+ 	{ .compatible = "arm,mali-t880", .data = &default_data, },
+ 	{ .compatible = "arm,mali-bifrost", .data = &default_data, },
++	{ .compatible = "arm,mali-valhall-jm", .data = &default_data, },
+ 	{}
+ };
+ MODULE_DEVICE_TABLE(of, dt_match);
+diff --git a/drivers/gpu/drm/panfrost/panfrost_features.h b/drivers/gpu/drm/panfrost/panfrost_features.h
+index 5056777c7..837f6de09 100644
+--- a/drivers/gpu/drm/panfrost/panfrost_features.h
++++ b/drivers/gpu/drm/panfrost/panfrost_features.h
+@@ -300,6 +300,16 @@ enum panfrost_hw_feature {
+ 	BIT_ULL(HW_FEATURE_TLS_HASHING) | \
+ 	BIT_ULL(HW_FEATURE_3BIT_EXT_RW_L2_MMU_CONFIG))
+ 
++#define hw_features_g57 (\
++	BIT_ULL(HW_FEATURE_JOBCHAIN_DISAMBIGUATION) | \
++	BIT_ULL(HW_FEATURE_PWRON_DURING_PWROFF_TRANS) | \
++	BIT_ULL(HW_FEATURE_XAFFINITY) | \
++	BIT_ULL(HW_FEATURE_FLUSH_REDUCTION) | \
++	BIT_ULL(HW_FEATURE_PROTECTED_MODE) | \
++	BIT_ULL(HW_FEATURE_PROTECTED_DEBUG_MODE) | \
++	BIT_ULL(HW_FEATURE_COHERENCY_REG) | \
++	BIT_ULL(HW_FEATURE_AARCH64_MMU))
++
+ static inline bool panfrost_has_hw_feature(struct panfrost_device *pfdev,
+ 					   enum panfrost_hw_feature feat)
+ {
+diff --git a/drivers/gpu/drm/panfrost/panfrost_gpu.c b/drivers/gpu/drm/panfrost/panfrost_gpu.c
+index bff8cddfc..26a9f1db1 100644
+--- a/drivers/gpu/drm/panfrost/panfrost_gpu.c
++++ b/drivers/gpu/drm/panfrost/panfrost_gpu.c
+@@ -108,6 +108,9 @@ static void panfrost_gpu_init_quirks(struct panfrost_device *pfdev)
+ 			quirks |= SC_LS_ALLOW_ATTR_TYPES;
+ 	}
+ 
++	if (panfrost_has_hw_issue(pfdev, HW_ISSUE_TTRX_2968_TTRX_3162))
++		quirks |= SC_VAR_ALGORITHM;
++
+ 	if (panfrost_has_hw_feature(pfdev, HW_FEATURE_TLS_HASHING))
+ 		quirks |= SC_TLS_HASH_ENABLE;
+ 
+@@ -206,6 +209,11 @@ static const struct panfrost_model gpu_models[] = {
+ 	GPU_MODEL(g52, 0x7002),
+ 	GPU_MODEL(g31, 0x7003,
+ 		GPU_REV(g31, 1, 0)),
++
++	/* Valhall v9: 0x9001 (mis. MT8192), 0x9093 & 0xf00f = 0x9003 */
++	GPU_MODEL(g57, 0x9001),
++	{ .name = "g57", .id = 0x9003, .features = hw_features_g57,
++	  .issues = hw_issues_g57 },
+ };
+ 
+ static void panfrost_gpu_init_features(struct panfrost_device *pfdev)
+diff --git a/drivers/gpu/drm/panfrost/panfrost_issues.h b/drivers/gpu/drm/panfrost/panfrost_issues.h
+index 8e59d765b..b00a0fd9b 100644
+--- a/drivers/gpu/drm/panfrost/panfrost_issues.h
++++ b/drivers/gpu/drm/panfrost/panfrost_issues.h
+@@ -125,6 +125,12 @@ enum panfrost_hw_issue {
+ 	 * kernel must fiddle with L2 caches to prevent data leakage */
+ 	HW_ISSUE_TGOX_R1_1234,
+ 
++	/* Must set SC_VAR_ALGORITHM */
++	HW_ISSUE_TTRX_2968_TTRX_3162,
++
++	/* Bus fault from occlusion query write may hang fragment jobs */
++	HW_ISSUE_TTRX_3076,
++
+ 	HW_ISSUE_END
+ };
+ 
+@@ -248,6 +254,10 @@ enum panfrost_hw_issue {
+ 
+ #define hw_issues_g76 0
+ 
++#define hw_issues_g57 (\
++	BIT_ULL(HW_ISSUE_TTRX_2968_TTRX_3162) | \
++	BIT_ULL(HW_ISSUE_TTRX_3076))
++
+ static inline bool panfrost_has_hw_issue(struct panfrost_device *pfdev,
+ 					 enum panfrost_hw_issue issue)
+ {
+diff --git a/drivers/gpu/drm/panfrost/panfrost_regs.h b/drivers/gpu/drm/panfrost/panfrost_regs.h
+index 2ae3a4d30..80e596923 100644
+--- a/drivers/gpu/drm/panfrost/panfrost_regs.h
++++ b/drivers/gpu/drm/panfrost/panfrost_regs.h
+@@ -194,6 +194,7 @@
+ #define SC_TLS_HASH_ENABLE		BIT(17)
+ #define SC_LS_ATTR_CHECK_DISABLE	BIT(18)
+ #define SC_ENABLE_TEXGRD_FLAGS		BIT(25)
++#define SC_VAR_ALGORITHM		BIT(29)
+ /* End SHADER_CONFIG register */
+ 
+ /* TILER_CONFIG register */
