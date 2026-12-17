@@ -1,0 +1,111 @@
+name: Build PanVK untuk panfrost (percobaan)
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/build-vulkan.yml', 'vulkan/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: proyek
+
+      - name: Source Mesa
+        run: |
+          git init -q mesa && cd mesa
+          git fetch -q --depth 1 https://github.com/riza220201/mesa-mobile f16847fbe77dd1ccf7dfb9c696d50b6d2c91a0c8
+          git checkout -q FETCH_HEAD
+          # fork hanya membangun libpoly untuk Vulkan; gallium panfrost juga butuh
+          sed -i "s/with_kosmickrisp_vk, with_panfrost_vk$/with_kosmickrisp_vk, with_panfrost_vk, with_gallium_panfrost/" meson.build
+
+      - name: Patch PanVK ke panfrost
+        run: python3 proyek/vulkan/patch.py mesa
+
+      - name: Dependensi
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bison flex ninja-build pkg-config glslang-tools spirv-tools \
+            llvm-18-dev libclang-18-dev libclang-cpp18-dev libclc-18 libclc-18-dev \
+            libllvmspirvlib-18-dev spirv-tools libdrm-dev libexpat1-dev zlib1g-dev
+          pip install --break-system-packages meson mako pyyaml packaging
+
+      - name: Alat host (mesa_clc, panfrost_compile)
+        working-directory: mesa
+        run: |
+          meson setup host --prefix="$RUNNER_TEMP/hostroot" -Dbuildtype=release -Dinstall-mesa-clc=true -Dinstall-precomp-compiler=true -Dplatforms= -Dgallium-drivers= \
+            -Dvulkan-drivers= -Dtools=panfrost -Dprecomp-compiler=enabled \
+            -Dllvm=enabled -Dmesa-clc=enabled -Dglx=disabled -Degl=disabled \
+            -Dopengl=false -Dstatic-libclc=all -Dpanfrost-rust=false
+          meson install -C host
+
+      - name: Build PanVK Android arm64
+        working-directory: mesa
+        run: |
+          export PATH="$RUNNER_TEMP/hostroot/bin:$PATH"
+          T="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          cat > cross.ini <<INI
+          [binaries]
+          c = '$T/aarch64-linux-android34-clang'
+          cpp = ['$T/aarch64-linux-android34-clang++', '-static-libstdc++']
+          ar = '$T/llvm-ar'
+          strip = '$T/llvm-strip'
+          pkg-config = ['env', 'PKG_CONFIG_LIBDIR=/nonexistent', 'pkg-config']
+          [host_machine]
+          system = 'android'
+          cpu_family = 'aarch64'
+          cpu = 'armv8'
+          endian = 'little'
+          INI
+          # stub NDK belum punya 4 fungsi ini (hanya untuk link; di HP dipakai library asli)
+          cat >> src/android_stub/nativewindow_stub.cpp <<CPP
+          extern "C" {
+          int32_t ANativeWindow_getWidth(ANativeWindow *w) { return 0; }
+          int32_t ANativeWindow_getHeight(ANativeWindow *w) { return 0; }
+          int ANativeWindow_setBuffersDimensions(ANativeWindow *w, uint32_t x, uint32_t y) { return 0; }
+          int32_t ANativeWindow_setBuffersTransform(ANativeWindow *w, int32_t t) { return 0; }
+          }
+          CPP
+          meson setup build --cross-file cross.ini -Dbuildtype=release \
+            -Dplatforms=android -Dandroid-stub=true -Dplatform-sdk-version=34 \
+            -Dpanfrost-kmds=panfrost,panthor,kbase -Dpanfrost-rust=false -Dllvm=disabled \
+            -Dmesa-clc=system -Dprecomp-compiler=system \
+            -Dvulkan-drivers=panfrost -Dgallium-drivers= \
+            -Degl=disabled -Dgles1=disabled -Dgles2=disabled \
+            -Dglx=disabled -Dgbm=disabled -Dopengl=false -Dglvnd=disabled \
+            -Dzstd=disabled -Dvideo-codecs= --force-fallback-for=libdrm -Dallow-fallback-for=libdrm -Dlibdrm:default_library=static -Dzlib=disabled -Dshader-cache=disabled
+          ninja -C build
+
+      - name: Program tes
+        run: |
+          T="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          mkdir -p paket gen
+          for s in comp.comp:comp tri.vert:vert tri.frag:frag; do
+            glslangValidator -V proyek/vulkan/${s%:*} --vn ${s#*:}_spv -o gen/${s#*:}.spv.h
+          done
+          "$T/aarch64-linux-android34-clang" -O1 -Wall -Igen -o paket/tes_vulkan proyek/vulkan/tes_vulkan.c -ldl
+          cp -L "$(find mesa/build -name libvulkan_panfrost.so | head -1)" paket/
+          cp proyek/vulkan/tes_vulkan.sh paket/
+          "$T/llvm-strip" --strip-debug paket/libvulkan_panfrost.so paket/tes_vulkan
+          "$T/llvm-readelf" -d paket/libvulkan_panfrost.so | grep NEEDED
+          "$T/llvm-readelf" --dyn-syms paket/libvulkan_panfrost.so | grep -w HMI
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: panfrost-modul
+          run-id: 49962715264
+          github-token: ${{ github.token }}
+          path: paket
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: panvk-panfrost-tes
+          path: paket/*
