@@ -38,7 +38,7 @@ jobs:
           $M olddefconfig
           grep CONFIG_DRM_PANFROST=m .config
           $M modules_prepare
-          $M drivers/gpu/drm/panfrost/
+          $M $(ls drivers/gpu/drm/panfrost/*.c | sed 's/c$/o/')
           ls -l drivers/gpu/drm/panfrost/*.o
 
       - uses: actions/upload-artifact@v4
