@@ -20,7 +20,7 @@ if [ "$1" != "jalan" ]; then
   unzip -o -q $SRC/panfrost-modul.zip -d $DIR || exit 1
   unzip -o -q $SRC/mesa-panfrost-gles.zip -d $DIR/mesa || exit 1
   [ -f $DIR/panfrost.ko ] && [ -f $DIR/mesa/tes_render ] || { echo "Isi zip tidak lengkap"; exit 1; }
-  chmod 755 $DIR/mesa/tes_render
+  chmod 755 $DIR/mesa/tes_render $DIR/mesa/tes_buffer || exit 1
   echo "Tes mulai. HP akan reboot sendiri dalam 1-3 menit."
   echo "Kalau tidak, tahan tombol power sampai reboot."
   setsid nohup sh $DIR/$(basename "$0") jalan >/dev/null 2>&1 &
@@ -63,6 +63,9 @@ else
   ls -l /sys/bus/platform/devices/$DEV/driver /dev/dri >> $LOG 2>&1
   catat "tes render"
   (cd $DIR/mesa && LD_LIBRARY_PATH=$DIR/mesa EGL_LOG_LEVEL=debug timeout 30 ./tes_render) > $DIR/render.txt 2>&1
+  echo "kode keluar: $?" >> $DIR/render.txt
+  echo "===== tes buffer gralloc =====" >> $DIR/render.txt
+  (cd $DIR/mesa && LD_LIBRARY_PATH=$DIR/mesa EGL_LOG_LEVEL=debug MESA_LOG_LEVEL=debug timeout 30 ./tes_buffer) >> $DIR/render.txt 2>&1
   echo "kode keluar: $?" >> $DIR/render.txt
   cat $DIR/render.txt >> $LOG
   sync
