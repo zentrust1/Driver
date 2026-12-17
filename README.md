@@ -5,7 +5,7 @@ Eksperimen mengganti kbase dengan driver kernel Panfrost. **Belum bisa dipasang 
 Isi lama repo ada di branch `backup/sebelum-reset-2026-12-17`.
 
 ## Tahapan
-1. [ ] Backport Valhall G57 ke panfrost kernel 5.10 (cek compile)
+1. [x] Backport Valhall G57 ke panfrost kernel 5.10 (cek compile): lolos compile
 2. [ ] Clock, power domain, dan device tree MT6789
 3. [ ] Build Mesa Panfrost + PanVK
 4. [ ] Tes boot (slot cadangan sudah terbukti bisa boot, data sudah dibackup)
