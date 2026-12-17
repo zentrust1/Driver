@@ -80,7 +80,7 @@ jobs:
             -Degl=enabled -Dgles1=enabled -Dgles2=enabled \
             -Degl-lib-suffix=_mesa -Dgles-lib-suffix=_mesa \
             -Dglx=disabled -Dgbm=disabled -Dopengl=false -Dglvnd=disabled \
-            -Dzstd=disabled -Dvideo-codecs= --force-fallback-for=libdrm -Dallow-fallback-for=libdrm
+            -Dzstd=disabled -Dvideo-codecs= --force-fallback-for=libdrm -Dallow-fallback-for=libdrm -Dlibdrm:default_library=static -Dzlib=disabled
           ninja -C build
           mkdir ../hasil
           find build -name 'lib*_mesa.so' -o -name 'libgallium_dri.so' | xargs -I{} cp {} ../hasil/
@@ -106,7 +106,7 @@ jobs:
             -Degl=enabled -Dgles1=enabled -Dgles2=enabled \
             -Degl-lib-suffix=_mesa -Dgles-lib-suffix=_mesa \
             -Dglx=disabled -Dgbm=disabled -Dopengl=false -Dglvnd=disabled \
-            -Dzstd=disabled -Dvideo-codecs= --force-fallback-for=libdrm -Dallow-fallback-for=libdrm
+            -Dzstd=disabled -Dvideo-codecs= --force-fallback-for=libdrm -Dallow-fallback-for=libdrm -Dlibdrm:default_library=static -Dzlib=disabled
           ninja -C build32
 
       - uses: actions/download-artifact@v4
@@ -123,12 +123,18 @@ jobs:
           cp proyek/modul/module.prop proyek/modul/post-fs-data.sh paket/
           touch paket/skip_mount
           cp ko/*.ko paket/ko/
-          for n in libEGL_mesa libGLESv1_CM_mesa libGLESv2_mesa libgallium_dri libdrm; do
+          for n in libEGL_mesa libGLESv1_CM_mesa libGLESv2_mesa libgallium_dri; do
             cp -L "$(find mesa/build -name $n.so | head -1)" paket/lib64/
             cp -L "$(find mesa/build32 -name $n.so | head -1)" paket/lib/
           done
           "$T/llvm-strip" --strip-debug paket/lib64/*.so paket/lib/*.so
           ls -l paket/lib64 paket/lib paket/ko
+          # gagal kalau masih bergantung pada library yang versinya beda di vendor
+          for f in paket/lib64/*.so paket/lib/*.so; do
+            n=$("$T/llvm-readelf" -d "$f" | grep NEEDED | sed 's/.*\[\(.*\)\]/\1/' | tr '\n' ' ')
+            echo "$f: $n"
+            case "$n" in *libdrm*|*libz.so*) echo "::error::$f masih butuh libdrm/libz"; exit 1;; esac
+          done
 
       - uses: actions/upload-artifact@v4
         with:

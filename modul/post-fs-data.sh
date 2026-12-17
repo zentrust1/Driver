@@ -17,7 +17,7 @@ holder=$(ls -l /proc/[0-9]*/fd 2>/dev/null | grep -c /dev/mali0)
 catat "proses yang membuka mali0: $holder"
 [ "$holder" = 0 ] || { catat "mali0 sedang dipakai, batal"; exit 0; }
 
-dmesg -w > $OUT/dmesg.txt 2>&1 &
+/system/bin/dmesg -w > $OUT/dmesg.txt 2>&1 &
 logcat -b all -v threadtime > $OUT/logcat.txt 2>&1 &
 
 # PENGAMAN 2: reboot otomatis setelah 4 menit
