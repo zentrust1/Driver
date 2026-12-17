@@ -44,6 +44,10 @@ for pair in lib64:lib64 lib:lib; do
   chcon -R u:object_r:same_process_hal_file:s0 $R || { catat "chcon gagal"; exit 0; }
 done
 
+# Pastikan aturan SELinux modul terpasang (hilang saat reboot)
+ksud sepolicy apply $MOD/sepolicy.rule >> $LOG 2>&1
+catat "sepolicy: kode $?"
+
 catat "lepas kbase"
 echo $DEV > "$(readlink -f /sys/bus/platform/devices/$DEV/driver)/unbind"
 sleep 1

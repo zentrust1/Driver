@@ -120,7 +120,7 @@ jobs:
         run: |
           T="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
           mkdir -p paket/lib64 paket/lib paket/ko
-          cp proyek/modul/module.prop proyek/modul/post-fs-data.sh paket/
+          cp proyek/modul/module.prop proyek/modul/post-fs-data.sh proyek/modul/sepolicy.rule paket/
           touch paket/skip_mount
           cp ko/*.ko paket/ko/
           for n in libEGL_mesa libGLESv1_CM_mesa libGLESv2_mesa libgallium_dri; do
