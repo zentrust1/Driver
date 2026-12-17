@@ -3,3 +3,5 @@ allow domain sysfs dir { open read getattr search }
 allow domain sysfs file { open read getattr }
 allow domain sysfs lnk_file { read getattr }
 allow domain gpu_device chr_file { open read write ioctl getattr map }
+allow domain vendor_file file { getattr open read map execute }
+allow surfaceflinger dri_device chr_file getattr

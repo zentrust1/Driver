@@ -32,6 +32,44 @@ logcat -b all -v threadtime > $OUT/logcat.txt 2>&1 &
 ) &
 rm -f $OUT/jangan_reboot
 
+# Ambil bukti tanpa perlu melihat layar (v0.6)
+(
+  i=0
+  while [ "$(getprop sys.boot_completed)" != 1 ] && [ $i -lt 60 ]; do sleep 2; i=$((i+1)); done
+  sleep 8
+  gpu_irq() { grep -i -E "mali|gpu|panfrost|job|mmu" /proc/interrupts 2>/dev/null; }
+  catat "IRQ GPU sebelum:"; gpu_irq >> $LOG
+  timeout 20 dumpsys display 2>&1 | grep -i -E "mState=|Display Power|mScreenState|screenState" | head -5 >> $LOG
+  timeout 20 dumpsys SurfaceFlinger > $OUT/sf_dump_awal.txt 2>&1
+  catat "dumpsys SurfaceFlinger awal selesai"
+  for t in 5 15 30; do
+    sleep $t
+    # layar menyala dulu (timeout layar ROM hanya 10 detik)
+    timeout 10 input keyevent KEYCODE_WAKEUP >/dev/null 2>&1
+    sleep 2
+    timeout 20 screencap -p $OUT/layar_$t.png >> $LOG 2>&1
+    catat "screencap $t detik: kode $? ukuran $(wc -c < $OUT/layar_$t.png 2>/dev/null)"
+    timeout 10 dumpsys display 2>&1 | grep -i -E "mState=|mScreenState" | head -2 >> $LOG
+  done
+  catat "IRQ GPU sesudah:"; gpu_irq >> $LOG
+  timeout 20 dumpsys SurfaceFlinger > $OUT/sf_dump.txt 2>&1
+  # Cari pengaturan kompresi AFBC/FBDC di gralloc & HWC vendor
+  getprop > $OUT/getprop.txt 2>&1
+  find /vendor -type f \( -name "*gralloc*" -o -name "*mapper*" -o -name "*allocator*" -o -name "*composer*" -o -name "*hwcomposer*" \) > $OUT/file_gralloc_hwc.txt 2>&1
+  : > $OUT/strings_fbdc.txt
+  while read f; do
+    echo "### $f" >> $OUT/strings_fbdc.txt
+    grep -a -o -E "[A-Za-z0-9_.-]*([Ff][Bb][Dd][Cc]|[Aa][Ff][Bb][Cc]|compress)[A-Za-z0-9_.-]*" "$f" 2>/dev/null | sort -u | head -80 >> $OUT/strings_fbdc.txt
+  done < $OUT/file_gralloc_hwc.txt
+  catat "data gralloc/hwc terkumpul"
+  catat "SELESAI SEMUA (aman ditarik)"
+  # Selesai: HP reboot sendiri ke normal
+  [ -f $OUT/jangan_reboot ] && { catat "jangan_reboot ada, tidak reboot"; exit 0; }
+  catat "reboot otomatis sekarang"
+  sleep 3
+  sync; reboot
+) &
+
 # Siapkan folder egl tiruan (asli + Mesa) sebelum menyentuh GPU
 for pair in lib64:lib64 lib:lib; do
   d=${pair%:*}
@@ -72,4 +110,9 @@ resetprop -n ro.hardware.egl mesa
 resetprop -n ro.hwui.use_vulkan false
 resetprop -n debug.hwui.renderer skiagl
 resetprop -n debug.renderengine.backend skiaglthreaded
+# Matikan kompresi AFBC untuk buffer layar. Hasil membongkar allocator MediaTek:
+# AFBC hanya dipertahankan bila debug.mediatek.disp_decompress == 1.
+# (properti ro.vendor.arm.gralloc.no_afbc_* tidak dipakai oleh allocator ini)
+resetprop -n debug.mediatek.disp_decompress 0
+resetprop -n vendor.debug.hwc.disp_support_decompress 0
 catat "selesai dipasang: egl=$(getprop ro.hardware.egl)"
