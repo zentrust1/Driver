@@ -3,7 +3,7 @@ name: Build Mesa Panfrost GLES (percobaan)
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/build-mesa.yml']
+    paths: ['.github/workflows/build-mesa.yml', 'tes/**']
   workflow_dispatch:
 
 permissions:
@@ -14,6 +14,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
+      - uses: actions/checkout@v4
+        with:
+          path: proyek
+
       - name: Source Mesa
         run: |
           git init -q mesa && cd mesa
@@ -79,7 +83,11 @@ jobs:
           ninja -C build
           mkdir ../hasil
           find build -name 'lib*_mesa.so' -o -name 'libgallium_dri.so' | xargs -I{} cp {} ../hasil/
+          find build/subprojects -name 'libdrm*.so' -exec cp -L {} ../hasil/ \;
+          "$T/aarch64-linux-android34-clang" -O1 -Wall -o ../hasil/tes_render ../proyek/tes/render.c -ldl
+          "$T/llvm-strip" --strip-debug ../hasil/*
           ls -l ../hasil
+          for f in ../hasil/*; do echo "== $f"; "$T/llvm-readelf" -d "$f" | grep -E 'NEEDED|SONAME' || true; done
 
       - uses: actions/upload-artifact@v4
         with:
