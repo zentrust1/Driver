@@ -64,6 +64,7 @@ int main(void)
    F(void, glClearColor, (GLfloat, GLfloat, GLfloat, GLfloat))
    F(void, glClear, (GLbitfield))
    F(void, glEnable, (GLenum))
+   F(void, glDisable, (GLenum))
    F(void, glScissor, (GLint, GLint, GLsizei, GLsizei))
    F(void, glFinish, (void))
    F(void, glReadPixels, (GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void *))
@@ -94,6 +95,7 @@ int main(void)
       if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
          printf("GAGAL: fbo (gl 0x%x)\n", glGetError()); gagal++; continue; }
       glViewport(0, 0, 720, 256);
+      glDisable(GL_SCISSOR_TEST); /* jangan terbawa dari kasus sebelumnya */
       glClearColor(1, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT);
       glEnable(GL_SCISSOR_TEST); glScissor(100, 50, 300, 100);
       glClearColor(0, 1, 0, 1); glClear(GL_COLOR_BUFFER_BIT);
