@@ -60,7 +60,7 @@ jobs:
           INI
           meson setup build --cross-file cross.ini -Dbuildtype=release \
             -Dplatforms=android -Dandroid-stub=true -Dplatform-sdk-version=34 \
-            -Dpanfrost-kmds=panfrost -Dpanfrost-rust=false -Dllvm=disabled \
+            -Dpanfrost-kmds=panfrost,panthor -Dpanfrost-rust=false -Dllvm=disabled \
             -Dmesa-clc=system -Dprecomp-compiler=system \
             -Dvulkan-drivers= -Dgallium-drivers=panfrost \
             -Degl=enabled -Dgles1=enabled -Dgles2=enabled \
