@@ -1,0 +1,131 @@
+diff --git a/src/egl/drivers/dri2/platform_android.c b/src/egl/drivers/dri2/platform_android.c
+index 0898af5..2a10eb5 100644
+--- a/src/egl/drivers/dri2/platform_android.c
++++ b/src/egl/drivers/dri2/platform_android.c
+@@ -80,6 +80,7 @@ droid_create_image_from_native_buffer(struct _egl_display *disp,
+       .handle = buf->handle,
+       .hal_format = buf->format,
+       .pixel_stride = buf->stride,
++      .height = buf->height,
+    };
+    struct dri_image *img = NULL;
+ 
+diff --git a/src/util/u_gralloc/u_gralloc.h b/src/util/u_gralloc/u_gralloc.h
+index b708831..155ab01 100644
+--- a/src/util/u_gralloc/u_gralloc.h
++++ b/src/util/u_gralloc/u_gralloc.h
+@@ -41,6 +41,7 @@ struct u_gralloc_buffer_handle {
+    const native_handle_t *handle;
+    int hal_format;
+    int pixel_stride;
++   int height; /* opsional (0 = tidak diketahui); dipakai fallback YUV */
+ };
+ 
+ struct u_gralloc_buffer_basic_info {
+diff --git a/src/util/u_gralloc/u_gralloc_fallback.c b/src/util/u_gralloc/u_gralloc_fallback.c
+index 49e5b2e..3a85ba1 100644
+--- a/src/util/u_gralloc/u_gralloc_fallback.c
++++ b/src/util/u_gralloc/u_gralloc_fallback.c
+@@ -16,6 +16,7 @@
+ 
+ #include <dlfcn.h>
+ #include <errno.h>
++#include <stdlib.h>
+ #include <string.h>
+ 
+ struct fallback_gralloc {
+@@ -41,6 +42,68 @@ get_native_buffer_fds(const native_handle_t *handle, int fds[3])
+    return handle->numFds;
+ }
+ 
++/* Susunan YUV padat (satu dmabuf, bidang berurutan) untuk gralloc yang tidak
++ * punya lock_ycbcr, mis. gralloc4 MediaTek lewat jalur fallback ini.
++ * Tinggi diratakan ke MESA_GRALLOC_YUV_HEIGHT_ALIGN (bawaan 1). Buffer berformat
++ * privat vendor tidak bisa ditebak dari sini; hanya dicatat ke log. */
++static int
++fallback_gralloc_get_yuv_layout(struct u_gralloc_buffer_handle *hnd,
++                                struct u_gralloc_buffer_basic_info *out)
++{
++   int fds[3];
++   unsigned num_fds = get_native_buffer_fds(hnd->handle, fds);
++   const char *e = getenv("MESA_GRALLOC_YUV_HEIGHT_ALIGN");
++   int align = e ? atoi(e) : 1;
++   int stride = hnd->pixel_stride;
++   int h;
++
++   /* Sama seperti jalur lock_ycbcr: biarkan pemanggil mencoba RGBX. */
++   if (hnd->hal_format == HAL_PIXEL_FORMAT_IMPLEMENTATION_DEFINED)
++      return -EAGAIN;
++
++   mesa_logw("YUV tanpa lock_ycbcr: hal_format=0x%x tinggi=%d stride=%d "
++             "numFds=%d numInts=%d", hnd->hal_format, hnd->height, stride,
++             hnd->handle ? hnd->handle->numFds : -1,
++             hnd->handle ? hnd->handle->numInts : -1);
++
++   if (num_fds == 0 || stride <= 0 || hnd->height <= 0)
++      return -EINVAL;
++
++   if (align < 1)
++      align = 1;
++   h = (hnd->height + align - 1) / align * align;
++
++   out->modifier = DRM_FORMAT_MOD_INVALID;
++   out->fds[0] = fds[0];
++   out->offsets[0] = 0;
++   out->strides[0] = stride;
++
++   switch (hnd->hal_format) {
++   case HAL_PIXEL_FORMAT_YCrCb_420_SP: /* NV21 */
++   case HAL_PIXEL_FORMAT_YCbCr_420_888: /* tebakan: NV12 */
++      out->drm_fourcc =
++         hnd->hal_format == HAL_PIXEL_FORMAT_YCrCb_420_SP ? DRM_FORMAT_NV21
++                                                          : DRM_FORMAT_NV12;
++      out->num_planes = 2;
++      out->fds[1] = fds[num_fds > 1 ? 1 : 0];
++      out->offsets[1] = stride * h;
++      out->strides[1] = stride;
++      return 0;
++   case HAL_PIXEL_FORMAT_YV12: {
++      int cstride = ((stride / 2) + 15) & ~15;
++      out->drm_fourcc = DRM_FORMAT_YVU420;
++      out->num_planes = 3;
++      out->fds[1] = out->fds[2] = fds[0];
++      out->offsets[1] = stride * h;
++      out->offsets[2] = out->offsets[1] + cstride * (h / 2);
++      out->strides[1] = out->strides[2] = cstride;
++      return 0;
++   }
++   default:
++      return -EINVAL;
++   }
++}
++
+ static int
+ fallback_gralloc_get_yuv_info(struct u_gralloc *gralloc,
+                               struct u_gralloc_buffer_handle *hnd,
+@@ -58,7 +121,11 @@ fallback_gralloc_get_yuv_info(struct u_gralloc *gralloc,
+       return -EINVAL;
+ 
+    if (!gr_mod || !gr_mod->lock_ycbcr) {
+-      return -EINVAL;
++      int r = fallback_gralloc_get_yuv_layout(hnd, out);
++      if (r)
++         return r;
++      /* hnd->height dipakai di atas; fds sudah terisi */
++      return 0;
+    }
+ 
+    memset(&ycbcr, 0, sizeof(ycbcr));
+diff --git a/src/util/u_gralloc/u_gralloc_internal.c b/src/util/u_gralloc/u_gralloc_internal.c
+index 26eff2e..2d2f2fc 100644
+--- a/src/util/u_gralloc/u_gralloc_internal.c
++++ b/src/util/u_gralloc/u_gralloc_internal.c
+@@ -42,6 +42,8 @@ static const struct droid_yuv_format droid_yuv_formats[] = {
+    {HAL_PIXEL_FORMAT_YCbCr_420_888, YCbCr, 1, DRM_FORMAT_YUV420},
+    {HAL_PIXEL_FORMAT_YCbCr_420_888, YCrCb, 1, DRM_FORMAT_YVU420},
+    {HAL_PIXEL_FORMAT_YV12, YCrCb, 1, DRM_FORMAT_YVU420},
++   /* NV21 (kamera, 0x11) */
++   {HAL_PIXEL_FORMAT_YCrCb_420_SP, YCrCb, 2, DRM_FORMAT_NV21},
+    /* HACK: See droid_create_image_from_prime_fds() and
+     * https://issuetracker.google.com/32077885. */
+    {HAL_PIXEL_FORMAT_IMPLEMENTATION_DEFINED, YCbCr, 2, DRM_FORMAT_NV12},
