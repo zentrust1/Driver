@@ -15,6 +15,9 @@ Isi lama repo ada di branch `backup/sebelum-reset-2026-12-17`.
 6. [ ] Uji performa game, lalu versi permanen
 - Modul 1.2 memasang PanVK sebagai driver Vulkan Android: belum diuji di HP.
 
+## Kbase r43p0 (`kbase/`)
+Backport kbase r43p0 (UAPI 11.38, sama dengan bawaan) dengan platform MT6789 asli dan DVFS MTK. Lolos build dan cek CRC. Modul sekali jalan `modul-kbase-r43p0` menukar kbase bawaan saat boot. Belum diuji di HP.
+
 ## Modul tes (`modul/`)
 Dirakit oleh workflow **Build Mesa Panfrost GLES**, artifact `modul-panfrost-tes`.
 Berlaku untuk satu kali boot: menonaktifkan diri sendiri, lalu HP reboot ke normal.
