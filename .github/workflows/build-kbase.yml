@@ -308,6 +308,20 @@ jobs:
           echo "== 20 baris terakhir build probe =="
           tail -20 "$RUNNER_TEMP/proto/p/build.log" || true
 
+      - name: Susun modul KernelSU
+        run: |
+          set -eu
+          mkdir -p paket/ko
+          cp project/kbase/modul/module.prop project/kbase/modul/post-fs-data.sh paket/
+          touch paket/skip_mount
+          cp mali_kbase_mt6789.stripped.ko paket/ko/mali_kbase_mt6789.ko
+          ls -l paket/ko
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: modul-kbase-r43p0
+          path: paket/*
+
       - name: Unggah artefak
         if: always()
         uses: actions/upload-artifact@v4

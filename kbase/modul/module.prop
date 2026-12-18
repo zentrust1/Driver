@@ -1,0 +1,6 @@
+id=kbase_r43p0_tes
+name=Kbase r43p0 tes boot (sekali jalan)
+version=0.1
+versionCode=1
+author=zentrust1
+description=Percobaan: ganti kbase bawaan (r32p1) dengan r43p0 untuk SATU kali boot. Nonaktif sendiri.
