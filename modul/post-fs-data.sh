@@ -52,6 +52,8 @@ rm -f $OUT/jangan_reboot
     timeout 10 dumpsys display 2>&1 | grep -i -E "mState=|mScreenState" | head -2 >> $LOG
   done
   catat "IRQ GPU sesudah:"; gpu_irq >> $LOG
+  timeout 30 cmd gpu vkjson > $OUT/vkjson.txt 2>&1
+  catat "vkjson: kode $? $(grep -m1 deviceName $OUT/vkjson.txt)"
   timeout 20 dumpsys SurfaceFlinger > $OUT/sf_dump.txt 2>&1
   # Cari pengaturan kompresi AFBC/FBDC di gralloc & HWC vendor
   getprop > $OUT/getprop.txt 2>&1
@@ -104,6 +106,24 @@ chmod 666 /dev/dri/renderD128
 
 mount --bind $MOD/rt/lib64 /vendor/lib64/egl || { catat "mount lib64 gagal"; reboot; exit 0; }
 mount --bind $MOD/rt/lib /vendor/lib/egl || { catat "mount lib gagal"; reboot; exit 0; }
+
+# Vulkan (v1.2): timpa file driver Vulkan vendor dengan PanVK, lewat bind mount.
+# Gagal di sini tidak membatalkan tes OpenGL.
+nama=$(getprop ro.hardware.vulkan)
+for d in lib64 lib; do
+  V=$MOD/rt/vk/$d
+  rm -rf $V; mkdir -p $V
+  cp $MOD/vk/$d/libvulkan_panfrost.so $V/ && chmod 644 $V/*.so && chown root:root $V/*.so \
+    && chcon u:object_r:same_process_hal_file:s0 $V/*.so || { catat "vulkan $d: gagal menyiapkan"; continue; }
+  dipasang=0
+  for f in /vendor/$d/hw/vulkan.$nama.so /vendor/$d/hw/*/vulkan.$nama.so; do
+    [ -e "$f" ] || continue
+    asli=$(readlink -f "$f")
+    catat "vulkan $d: $f -> $asli"
+    if mount --bind $V/libvulkan_panfrost.so "$asli"; then dipasang=1; else catat "vulkan $d: mount gagal"; fi
+  done
+  [ $dipasang = 1 ] || { catat "vulkan $d: file vulkan.$nama.so tidak terpasang"; ls -l /vendor/$d/hw/ 2>&1 | grep -i vulkan >> $LOG; }
+done
 
 # Hanya di memori, hilang saat reboot
 resetprop -n ro.hardware.egl mesa

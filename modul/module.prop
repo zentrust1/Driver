@@ -1,6 +1,6 @@
 id=panfrost_tes
 name=Panfrost tes boot (sekali jalan)
-version=1.1
-versionCode=11
+version=1.2
+versionCode=12
 author=zentrust1
 description=Percobaan: ganti kbase dengan Panfrost + Mesa untuk SATU kali boot. Nonaktif sendiri.

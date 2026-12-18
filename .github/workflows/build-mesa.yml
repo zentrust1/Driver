@@ -116,6 +116,13 @@ jobs:
           github-token: ${{ github.token }}
           path: ko
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: panvk-hal
+          run-id: 50194503122
+          github-token: ${{ github.token }}
+          path: vk
+
       - name: Susun modul KernelSU
         run: |
           T="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
@@ -123,6 +130,9 @@ jobs:
           cp proyek/modul/module.prop proyek/modul/post-fs-data.sh proyek/modul/sepolicy.rule paket/
           touch paket/skip_mount
           cp ko/*.ko paket/ko/
+          mkdir -p paket/vk/lib64 paket/vk/lib
+          cp vk/lib64/libvulkan_panfrost.so paket/vk/lib64/
+          cp vk/lib/libvulkan_panfrost.so paket/vk/lib/
           for n in libEGL_mesa libGLESv1_CM_mesa libGLESv2_mesa libgallium_dri; do
             cp -L "$(find mesa/build -name $n.so | head -1)" paket/lib64/
             cp -L "$(find mesa/build32 -name $n.so | head -1)" paket/lib/
