@@ -64,7 +64,7 @@ index b708831..155ab01 100644
  
  struct u_gralloc_buffer_basic_info {
 diff --git a/src/util/u_gralloc/u_gralloc_fallback.c b/src/util/u_gralloc/u_gralloc_fallback.c
-index 49e5b2e..3040117 100644
+index 49e5b2e..b2e9307 100644
 --- a/src/util/u_gralloc/u_gralloc_fallback.c
 +++ b/src/util/u_gralloc/u_gralloc_fallback.c
 @@ -16,6 +16,7 @@
@@ -75,7 +75,7 @@ index 49e5b2e..3040117 100644
  #include <string.h>
  
  struct fallback_gralloc {
-@@ -41,6 +42,68 @@ get_native_buffer_fds(const native_handle_t *handle, int fds[3])
+@@ -41,6 +42,76 @@ get_native_buffer_fds(const native_handle_t *handle, int fds[3])
     return handle->numFds;
  }
  
@@ -122,17 +122,25 @@ index 49e5b2e..3040117 100644
 +         hnd->hal_format == HAL_PIXEL_FORMAT_YCrCb_420_SP ? DRM_FORMAT_NV21
 +                                                          : DRM_FORMAT_NV12;
 +      out->num_planes = 2;
++      /* satu fd per plane (gralloc MediaTek) -> offset 0; satu fd -> berurutan */
 +      out->fds[1] = fds[num_fds > 1 ? 1 : 0];
-+      out->offsets[1] = stride * h;
++      out->offsets[1] = num_fds > 1 ? 0 : stride * h;
 +      out->strides[1] = stride;
 +      return 0;
 +   case HAL_PIXEL_FORMAT_YV12: {
 +      int cstride = ((stride / 2) + 15) & ~15;
 +      out->drm_fourcc = DRM_FORMAT_YVU420;
 +      out->num_planes = 3;
-+      out->fds[1] = out->fds[2] = fds[0];
-+      out->offsets[1] = stride * h;
-+      out->offsets[2] = out->offsets[1] + cstride * (h / 2);
++      if (num_fds >= 3) {
++         /* satu fd per plane (urutan Y, V, U), offset 0 */
++         out->fds[1] = fds[1];
++         out->fds[2] = fds[2];
++         out->offsets[1] = out->offsets[2] = 0;
++      } else {
++         out->fds[1] = out->fds[2] = fds[0];
++         out->offsets[1] = stride * h;
++         out->offsets[2] = out->offsets[1] + cstride * (h / 2);
++      }
 +      out->strides[1] = out->strides[2] = cstride;
 +      return 0;
 +   }
@@ -144,7 +152,7 @@ index 49e5b2e..3040117 100644
  static int
  fallback_gralloc_get_yuv_info(struct u_gralloc *gralloc,
                                struct u_gralloc_buffer_handle *hnd,
-@@ -58,7 +121,11 @@ fallback_gralloc_get_yuv_info(struct u_gralloc *gralloc,
+@@ -58,7 +129,11 @@ fallback_gralloc_get_yuv_info(struct u_gralloc *gralloc,
        return -EINVAL;
  
     if (!gr_mod || !gr_mod->lock_ycbcr) {
