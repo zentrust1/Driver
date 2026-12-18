@@ -25,7 +25,7 @@ env:
   KERNEL_REPO: zentrust1/Gki-yozora
   MALI_RELEASE: mali-r43p0
   ENABLE_MTK_PLATFORM: "true"
-  ENABLE_MTK_DVFS: "false"
+  ENABLE_MTK_DVFS: "true"
 
 jobs:
   build:
