@@ -1,8 +1,16 @@
 diff --git a/src/egl/drivers/dri2/platform_android.c b/src/egl/drivers/dri2/platform_android.c
-index 0898af5..2a10eb5 100644
+index 0898af5..98a6a8a 100644
 --- a/src/egl/drivers/dri2/platform_android.c
 +++ b/src/egl/drivers/dri2/platform_android.c
-@@ -80,6 +80,7 @@ droid_create_image_from_native_buffer(struct _egl_display *disp,
+@@ -41,6 +41,7 @@
+ 
+ #include "util/compiler.h"
+ #include "util/libsync.h"
++#include "util/log.h"
+ #include "util/os_file.h"
+ #include "util/u_debug.h"
+ 
+@@ -80,20 +81,38 @@ droid_create_image_from_native_buffer(struct _egl_display *disp,
        .handle = buf->handle,
        .hal_format = buf->format,
        .pixel_stride = buf->stride,
@@ -10,6 +18,39 @@ index 0898af5..2a10eb5 100644
     };
     struct dri_image *img = NULL;
  
+    if (u_gralloc_get_buffer_basic_info(dri2_dpy->gralloc, &gr_handle,
+-                                       &buf_info))
++                                       &buf_info)) {
++      mesa_logw("impor buffer: basic_info gagal: hal_format=0x%x %dx%d "
++                "stride=%d numFds=%d numInts=%d",
++                buf->format, buf->width, buf->height, buf->stride,
++                buf->handle ? buf->handle->numFds : -1,
++                buf->handle ? buf->handle->numInts : -1);
+       return NULL;
++   }
+ 
+    if (u_gralloc_get_buffer_color_info(dri2_dpy->gralloc, &gr_handle,
+-                                       &color_info))
++                                       &color_info)) {
++      mesa_logw("impor buffer: color_info gagal: hal_format=0x%x", buf->format);
+       return NULL;
++   }
+ 
+    img = droid_create_image_from_buffer_info(dri2_dpy, buf->width, buf->height,
+                                              &buf_info, &color_info, priv);
+ 
++   if (!img)
++      mesa_logw("impor buffer: dri2_from_dma_bufs gagal: hal_format=0x%x "
++                "%dx%d fourcc=0x%x mod=0x%llx planes=%d stride0=%d off1=%d "
++                "numFds=%d numInts=%d", buf->format, buf->width, buf->height,
++                buf_info.drm_fourcc, (unsigned long long)buf_info.modifier,
++                buf_info.num_planes, buf_info.strides[0], buf_info.offsets[1],
++                buf->handle ? buf->handle->numFds : -1,
++                buf->handle ? buf->handle->numInts : -1);
++
+    if (!img) {
+       /* If dri driver is gallium virgl, real modifier info queried back from
+        * CrOS info (and potentially mapper metadata if integrated later) cannot
 diff --git a/src/util/u_gralloc/u_gralloc.h b/src/util/u_gralloc/u_gralloc.h
 index b708831..155ab01 100644
 --- a/src/util/u_gralloc/u_gralloc.h
@@ -23,7 +64,7 @@ index b708831..155ab01 100644
  
  struct u_gralloc_buffer_basic_info {
 diff --git a/src/util/u_gralloc/u_gralloc_fallback.c b/src/util/u_gralloc/u_gralloc_fallback.c
-index 49e5b2e..3a85ba1 100644
+index 49e5b2e..3040117 100644
 --- a/src/util/u_gralloc/u_gralloc_fallback.c
 +++ b/src/util/u_gralloc/u_gralloc_fallback.c
 @@ -16,6 +16,7 @@
@@ -53,14 +94,14 @@ index 49e5b2e..3a85ba1 100644
 +   int stride = hnd->pixel_stride;
 +   int h;
 +
-+   /* Sama seperti jalur lock_ycbcr: biarkan pemanggil mencoba RGBX. */
-+   if (hnd->hal_format == HAL_PIXEL_FORMAT_IMPLEMENTATION_DEFINED)
-+      return -EAGAIN;
-+
 +   mesa_logw("YUV tanpa lock_ycbcr: hal_format=0x%x tinggi=%d stride=%d "
 +             "numFds=%d numInts=%d", hnd->hal_format, hnd->height, stride,
 +             hnd->handle ? hnd->handle->numFds : -1,
 +             hnd->handle ? hnd->handle->numInts : -1);
++
++   /* Sama seperti jalur lock_ycbcr: biarkan pemanggil mencoba RGBX. */
++   if (hnd->hal_format == HAL_PIXEL_FORMAT_IMPLEMENTATION_DEFINED)
++      return -EAGAIN;
 +
 +   if (num_fds == 0 || stride <= 0 || hnd->height <= 0)
 +      return -EINVAL;
